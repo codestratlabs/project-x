@@ -1,0 +1,24 @@
+{
+ "as_of": "2026-11-27",
+ "fy_end_month": 12,
+ "health_plan": "501",
+ "k401_plan": "001",
+ "name": "Kalshi",
+ "company": {
+  "cik": "0001806928",
+  "ein": ["832967353", "863099137"],
+  "match": "KALSHI",
+  "name_regex": "\\bkalshi",
+  "aliases": [
+   "Kalshi",
+   "Kalshi Inc",
+   "KalshiEX",
+   "KalshiEX LLC",
+   "Kalshi Klear",
+   "Kalshi Trading"
+  ],
+  "employee_company": "Kalshi",
+  "spv_key": "kalshi",
+  "description": "Private U.S. fintech company (Kalshi Inc.) that runs a CFTC-regulated prediction market through its subsidiary KalshiEX LLC, listing event contracts on real-world outcomes; venture-backed (Form D filings) and held by venture and interval funds. Its 401(k) plans are sponsored by Kalshi Inc (EIN 83-2967353) and Kalshi Trading LLC (EIN 86-3099137)."
+ }
+}

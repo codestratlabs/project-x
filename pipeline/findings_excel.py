@@ -217,12 +217,12 @@ for r in sorted(NP, key=lambda x: (x["report_date"], x["fund_house"], x["series"
         uw, vw, pw, lw = "", "", "", ""
         match = "Not checked: the filing's N-PORT XML is not on disk; the pipeline values come from the team N-PORT database"
     house = r["fund_house"] if r["fund_house"] and r["fund_house"] != "(unmapped)" else r["registrant"]
-    npr.append(dict(rd=r["report_date"], house=house, fund=r["series"] or r["registrant"], sec=f"{r['title']} ({r['asset_cat']}, {r['unit']})",
+    npr.append(dict(cik=(r.get("cik") or "").lstrip("0"), rd=r["report_date"], house=house, fund=r["series"] or r["registrant"], sec=f"{r['title']} ({r['asset_cat']}, {r['unit']})",
                     units=exact(str(u)) if u else "", units_w=uw, val=exact(r["value_usd"], True) if r["value_usd"] else "", val_w=vw,
                     pct=pw, lvl=lw, ground=f"Filing: Form {r['form']} {r['accession']}", match=match, link=r["sec_url"]))
 NC = [("#", "#", 5), ("rd", "Report date", 11), ("house", "Fund house (team database label, not in the filing)", 16), ("fund", "Fund", 28), ("sec", "Security as filed", 30), ("units", "Units (pipeline)", 12),
       ("units_w", "Units as filed", 16), ("val", "Value $ (pipeline)", 14), ("val_w", "Value as filed", 16), ("pct", "% of fund (as filed)", 8), ("lvl", "Fair-value level (as filed)", 8),
-      ("match", "Match", 26), ("link", "EDGAR filing", 10)]
+      ("match", "Match", 26), ("link", "EDGAR filing", 10), ("own", "This fund's own reports that name the company (filled below)", 60)]
 sheet(wb, "N-PORT holdings", NC, npr, {"units": "p", "units_w": "g", "val": "p", "val_w": "g"})
 
 # Form D offerings (structured records): one row per offering, its latest filing; the earlier filings of the same offering
@@ -245,16 +245,19 @@ def earlier(r) -> str:
         f"sold ${fmt(f['total_amount_sold'])}, investors {exact(f['total_investors'])}" for f in xs)
 
 
+# the EDGAR folder of a filing is under the company's own CIK; the first part of the accession number is the CIK of whoever
+# submitted the filing, a filing agent for some (Kalshi's 2025-26 Form Ds: agent 1231919), and a folder under it does not exist
+CO_CIK = str(json.load(open(px.config_path(co), encoding="utf-8"))["company"]["cik"]).lstrip("0")
 fdr = []
 for r in FD:
     acc = r["accession_number"]
-    cik = acc.split("-")[0].lstrip("0")
+    cik = CO_CIK
     fdr.append(dict(filed=r["filing_date"], form=r["submission_type"], acc=acc, first=r["sale_date"], first_w=f"{r['sale_date']} (SALE_DATE)",
                     off=fmt(r["total_offering_amount"]), off_w=f"{fmt(r['total_offering_amount'])} (TOTALOFFERINGAMOUNT)" if r["total_offering_amount"] else "",
                     sold=fmt(r["total_amount_sold"]), sold_w=f"{fmt(r['total_amount_sold'])} (TOTALAMOUNTSOLD)" if r["total_amount_sold"] else "",
                     inv=exact(r["total_investors"]), inv_w=f"{exact(r['total_investors'])} (TOTALNUMBERALREADYINVESTED)" if r["total_investors"] else "",
                     match="Yes: every value is the same as in the Form D record", ground=f"SEC Form D data set, accession {acc}", earlier=earlier(r),
-                    link=f"https://www.sec.gov/Archives/edgar/data/{cik}/{acc.replace('-', '')}/"))
+                    link=f"https://www.sec.gov/Archives/edgar/data/{cik}/{acc.replace('-', '')}/{acc}-index.htm"))
 DC = [("#", "#", 5), ("filed", "Filed", 11), ("form", "Form", 7), ("acc", "Accession", 22), ("first", "First sale (pipeline)", 12), ("first_w", "First sale as filed", 24),
       ("off", "Offered $ (pipeline)", 15), ("off_w", "Offered as filed", 30), ("sold", "Sold $ (pipeline)", 15), ("sold_w", "Sold as filed", 26), ("inv", "Investors (pipeline)", 10),
       ("inv_w", "Investors as filed", 30), ("match", "Match", 26), ("earlier", "Earlier versions of this offering (replaced by this filing)", 70), ("link", "EDGAR filing", 10)]
@@ -265,12 +268,14 @@ FIELDS = {"5500": ("TOT_ACT_PARTCP_BOY_CNT", "TOT_ACTIVE_PARTCP_CNT"), "5500-SF"
 if DOL and "form" not in DOL[0]:                       # written by an older records.py: 5500 and 5500-SF rows cannot be told apart
     print("DOL 401(k): plan_participants.csv has no 'form' column (an older records.py wrote it); DOL field names left out: run sources/records.py again", flush=True)
 FIELD = lambda r, i: FIELDS[r["form"]][i] if r.get("form") in FIELDS else "DOL field not recorded: run sources/records.py again"   # noqa: E731
-dol = [dict(year=r["plan_year"], plan=r["plan_number"], boy=r["active_boy"], boy_w=f"{r['active_boy']} ({FIELD(r, 0)})",
+EIN = lambda e: f"{e[:2]}-{e[2:]}" if len(e) == 9 and e.isdigit() else e   # noqa: E731
+dol = [dict(year=r["plan_year"], plan=r["plan_number"], sponsor=f"{r['sponsor']} (EIN {EIN(r['sponsor_ein'])})" if r.get("sponsor") else "",
+            form=r.get("form", ""), ack=r.get("ack_id", ""), boy=r["active_boy"], boy_w=f"{r['active_boy']} ({FIELD(r, 0)})",
             act=r["active_eoy"], act_w=f"{r['active_eoy']} ({FIELD(r, 1)})",
             match="Yes: every number is the same as in the DOL field" if r.get("form") in FIELDS else "Not shown: run sources/records.py again",
             link="https://www.dol.gov/agencies/ebsa/about-ebsa/our-activities/public-disclosure/foia/form-5500-datasets") for r in DOL]
-OC = [("#", "#", 5), ("year", "Plan year", 9), ("plan", "Plan number", 9), ("boy", "Active participants, start (pipeline)", 14), ("boy_w", "As filed (DOL field)", 30),
-      ("act", "Active participants (pipeline)", 14), ("act_w", "As filed (DOL field)", 30), ("match", "Match", 26), ("link", "DOL data set", 10)]
+OC = [("#", "#", 5), ("year", "Plan year", 9), ("sponsor", "Plan sponsor as filed", 30), ("plan", "Plan number", 9), ("form", "Form", 8), ("boy", "Active participants, start (pipeline)", 14), ("boy_w", "As filed (DOL field)", 30),
+      ("act", "Active participants (pipeline)", 14), ("act_w", "As filed (DOL field)", 30), ("match", "Match", 26), ("ack", "DOL filing ID (ACK_ID)", 34), ("link", "DOL data set", 10)]
 sheet(wb, "DOL 401(k)", OC, dol, {"boy": "p", "boy_w": "g", "act": "p", "act_w": "g"})
 
 # All evidence: every mention of the company the scan found, and what happened to it
@@ -380,6 +385,7 @@ for r in E.values():
 # Mentions outside tables, read again by the filing's structure (evidence/prose_reader.py): the sentence that names the
 # company with its whole block, or a name / heading / cell that is not a sentence. Mentions inside hidden XBRL data are
 # not on any page and are counted on the About sheet, not listed.
+# A sentence is shown whole (Excel's cell limit is 32,767); other kinds are cut at 1,000 characters.
 prose = sorted(rd(ev / "prose_sentences.csv"), key=lambda r: (r["url"], int(r["pos"]) if r["pos"].isdigit() else 0))
 if prose and "kind" not in prose[0]:
     sys.exit(f"prose_sentences.csv has no kind column: run evidence/prose_reader.py {co} first")
@@ -397,12 +403,37 @@ for p_ in prose:
     l_ = LOCALL.get(f"S{p_['accession']}:{p_['pos']}", {})
     kind, status = KIND[p_["kind"]]
     allr.append(dict(kind=kind, form=p_["form"], filer=re.sub(r"\s*\(CIK \d+\)", "", p_["filer"]), filed=p_["file_date"], asof=p_.get("period_named") or p_.get("period", ""),   # the period its text names, else the filing's own period (never a table's heading date)
-                     text=p_["sentence"][:1000], status=f"Not the company: {LOOKS[p_['accession']]}" if p_["accession"] in LOOKS else status, para=p_["block"][:4000] if p_["kind"] in ("sentence", "hidden text", "list item") else "",
+                     text=p_["sentence"][:32000] if p_["kind"] in ("sentence", "list item") else p_["sentence"][:1000], status=f"Not the company: {LOOKS[p_['accession']]}" if p_["accession"] in LOOKS else status, para=p_["block"][:4000] if p_["kind"] in ("sentence", "hidden text", "list item") else "",
                      page=l_.get("page", ""), link=row_link(p_["url"], l_, l_.get("search_text", "")), acc=p_["accession"]))
 allr.sort(key=lambda r: (r["filed"], r["acc"]))
 AC = [("#", "#", 6), ("kind", "Kind", 11), ("form", "Form", 8), ("filer", "Filed by", 28), ("filed", "Filing date", 11), ("asof", "As of", 11),
       ("text", "Evidence (table row or sentence, as printed)", 80), ("para", "Whole paragraph (sentences only)", 90), ("status", "What happened to it", 44), ("page", "Page", 9), ("link", "Source (opens at the text)", 10)]
 sheet(wb, "All evidence", AC, allr)
+
+# N-PORT holders: the fund's own reports (N-CSR, N-CSRS, ...) that EDGAR full-text search found for the name, i.e. the filings
+# by the same registrant CIK in the download list, and how many All evidence rows each gives for the company. An N-PORT
+# holder with none is flagged: the holding is then shown by N-PORT alone, with no report of the fund that was read.
+MAN = rd(px.DUMPS / f"{co}_manifest.csv")
+by_cik = collections.defaultdict(list)
+for m_ in MAN:
+    c_ = re.search(r"\(CIK (\d+)\)", m_["filer"])
+    if c_ and not m_["form"].startswith("NPORT"):
+        by_cik[c_[1].lstrip("0")].append(m_)
+rows_of = collections.Counter(r["acc"] for r in allr if not r["status"].startswith("Not the company"))
+NPW = wb["N-PORT holdings"]
+col = [h for _, h, _ in NC].index("This fund's own reports that name the company (filled below)") + 1
+NPW.cell(1, col).value = "This fund's own reports that name the company (EDGAR full-text search, same registrant CIK)"
+n_none = 0
+for j, r in enumerate(npr, 2):
+    rep = sorted({(m_["file_date"], m_["form"], m_["accession"]) for m_ in by_cik.get(r["cik"], [])}, reverse=True)
+    if rep:
+        v = "; ".join(f"{f} filed {d}, {a}: " + (f"{rows_of[a]} row(s) in All evidence" if rows_of[a] else "no company row in All evidence") for d, f, a in rep)
+    else:
+        n_none += 1
+        v = "NONE FOUND: EDGAR full-text search lists no other filing of this fund that names the company; the holding rests on N-PORT alone"
+    NPW.cell(j, col, v).font = Font(name=FONT, size=9)
+    NPW.cell(j, col).alignment = Alignment(vertical="top", wrap_text=True)
+print(f"N-PORT holders with none of their own reports found: {n_none} of {len(npr)} rows", flush=True)
 
 # About
 s = wb.active

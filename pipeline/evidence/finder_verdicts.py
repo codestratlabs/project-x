@@ -2,7 +2,8 @@
 
 A filing is a look-alike when company_finder.py dropped every mention of the name in it (its --llm-disambiguate check, or the
 name-tail rule when switched on, said the name belongs to another organisation, e.g. "Horizon3 Investment Management LLP" for
-Horizon3 AI) and kept none. A filing the finder never saw has no verdict and keeps its rows.
+Horizon3 AI) and kept none. A filing where the finder kept no mention at all (it found the name nowhere as a whole name) is
+set aside too (unmatched), when finder output exists.
 
 Reads the finder's output for each dump folder from the finder output folders (paths.finder_run_dirs: <PX_FINDER_ROOT>/out/<folder>*/
 or <PX_FINDER_ROOT>/<run>/out/<folder>_*/), in either naming: <folder>.csv + <folder>_dropped.csv (--out <folder>.csv), or
@@ -55,3 +56,18 @@ def lookalikes(folders: list) -> dict:
     print(f"company-finder verdicts: {len(v)} filing(s) seen in {', '.join(folders)}; {len(look)} look-alike filing(s)"
           + ("" if v else f" (no finder output found under {px.FINDER_ROOT}: no filing is set aside)"), flush=True)
     return look
+
+
+NO_MENTION = "no mention: company-finder found the company's name nowhere in this filing (the name pattern matched letters only, e.g. a word split in the text)"
+
+
+def unmatched(folders: list, accessions) -> dict:
+    """accession -> reason, for filings in which company-finder kept no mention of the company, so they name it nowhere as a whole
+    name: the evidence scan's name pattern matched only letters there (a PDF text layer that splits "summ arize", "s umm arize d").
+    Empty when no finder output is found (then nothing is set aside, as for lookalikes)."""
+    v = verdicts(folders)
+    if not v:
+        return {}
+    out = {a: NO_MENTION for a in set(accessions) if a and not v.get(a, {}).get("kept")}
+    print(f"filings with no company-finder mention set aside: {len(out)}", flush=True)
+    return out

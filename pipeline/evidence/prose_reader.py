@@ -35,8 +35,9 @@ FONT_SIZE = re.compile(r"font-size\s*:\s*(\d*\.?\d+)\s*(pt|px|em|rem|%)?", re.I)
 PAGE_BREAK = re.compile(r"<hr\b[^>]*>|<[a-z][^>]*(?:page-break-(?:before|after)|break-(?:before|after))\s*:\s*(?:always|page)[^>]*>", re.I)
 FURNITURE = re.compile(r"(?:page\s+)?(?:[A-Z]{1,2}\s?-\s?)?\d{1,4}(?:\s+of\s+\d{1,4})?|[ivxlcdm]{1,7}|table\s+of\s+contents|index\s+to\s+(?:consolidated\s+)?financial\s+statements"
                        r"|back\s+to\s+(?:top|contents|table\s+of\s+contents)|return\s+to\s+(?:top|table\s+of\s+contents)|\(?continued\)?|", re.I)
+LINE_BOX = re.compile(r"<div\b[^>]*\bstyle\s*=\s*[\"'][^\"']*position\s*:\s*absolute\s*;\s*top\s*:", re.I)   # one printed line of a PDF drawn as HTML
 TERMINAL = re.compile(r"[.!?:][\"”’')\]]*$")
-CONNECTOR = re.compile(r"(?:[,;(\-–—]|\b(?:the|a|an|of|and|or|to|in|for|by|with|on|at|from|as|its|our|their|his|her|that|which|who|is|was|were|be|been|has|have|had|Mr\.|Mrs\.|Ms\.|Dr\.))$", re.I)
+CONNECTOR = re.compile(r"(?:[,;(\-–—]|\b(?:the|a|an|of|and|or|to|in|for|by|with|on|at|from|as|its|our|their|his|her|that|which|who|is|was|were|be|been|has|have|had|Mr\.|Mrs\.|Ms\.|Dr\.|v\.|vs\.))$", re.I)
 WORD = re.compile(r"[A-Za-z][A-Za-z’'-]*")
 
 
@@ -90,7 +91,31 @@ def listed(seen: set, raw_seen: set, url: str, raw: str, kind: str, place: int, 
     return True
 
 
+TINY_AFTER = 250                                                # words a 'hidden text' row shows after its name (Doc.mention)
+
+
+def tiny_repeat(shown: dict, url: str, x: dict, t: str, pos: int, end: int) -> bool:
+    """A 'hidden text' row (text too small to read) shows the words around its name, up to TINY_AFTER characters after it. A
+    second name in the same small text that falls inside the words the row before already shows ("Arize AI, Inc. (the
+    'Arize Acquisition')") is the same place: no row of its own. shown: (url, start of the small text) -> position of the
+    last name listed there; updated here when the row is listed."""
+    if x.get("kind") != "hidden text" or not x.get("span"):
+        return False
+    k = (url, x["span"][0])
+    last = shown.get(k)
+    if last is not None and last <= pos and len(clean(t[last:end]).lstrip()) <= TINY_AFTER:
+        return True
+    shown[k] = pos
+    return False
+
+
+# Inline tags add no space on the page: "<B>Donald E. Stalter Jr.</B>, our" reads "Jr., our", never "Jr. , our".
+# Every other tag (p, div, td, br, li ...) ends a line or a cell, so it stands for a space.
+INLINE = re.compile(r"</?(?:b|i|u|s|em|strong|font|span|a|sup|sub|small|big|strike|ins|del|mark|abbr|ix:[a-z]+)\b[^>]*>", re.I)
+
+
 def clean(s: str) -> str:
+    s = INLINE.sub("", s)          # also pieces placed on their own: a PDF drawn as HTML splits words over them ("signe" "d 9 n" "ew")
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]*>", " ", s)).replace("\xa0", " ").replace("​", "").replace("‌", ""))
 
 
@@ -146,7 +171,8 @@ class Doc:
             if k < 0 or k > len(self.bstart):
                 return None
             a, b, txt = self._seg(k)
-            if txt and not FURNITURE.fullmatch(txt) and re.sub(r"\d+", "#", txt.lower()) not in furn and not self.hidden(a + (b - a) // 2):
+            ch = re.search(r"(?:^|>)\s*([^<\s])", self.t[a:b])          # a printed character: the middle of the block can sit inside a tag
+            if txt and not FURNITURE.fullmatch(txt) and re.sub(r"\d+", "#", txt.lower()) not in furn and not self.hidden(a + ch.start(1) if ch else a):
                 return a, b, txt
             k += step
         return None
@@ -158,6 +184,16 @@ class Doc:
         first does not end a sentence and the second carries it on (it starts in lower case, or the first ends with a
         comma or a word like 'the', 'of', 'to', 'Mr.')."""
         self.join_prev, self.join_next = {}, {}
+        if len(LINE_BOX.findall(self.t)) >= 20:                 # a PDF drawn as HTML: every printed line is its own box
+            prev = None
+            for k in range(len(self.bstart) + 1):
+                a, b, txt = self._seg(k)
+                if not txt:
+                    continue
+                if prev and (txt[:1].islower() or CONNECTOR.search(prev[2])) and not TERMINAL.search(prev[2]) and not txt[:1] in "•●▪◦":
+                    self.join_prev[a] = (prev[0], prev[1])
+                    self.join_next[prev[1]] = (a, b)
+                prev = (a, b, txt)
         marks = [bisect.bisect_left(self.bstart, m.start()) for m in PAGE_BREAK.finditer(self.t)]
         if not marks:
             return
@@ -172,7 +208,8 @@ class Doc:
             p_, n_ = self._content(q, -1, furn), self._content(q + 1, +1, furn)
             if not p_ or not n_ or p_[1] > n_[0]:
                 continue
-            if TERMINAL.search(p_[2]) or not (n_[2][:1].islower() or CONNECTOR.search(p_[2])):
+            # "Mr." or "KalshiEx LLC v." at the foot of a page ends in a full stop but not a sentence
+            if (TERMINAL.search(p_[2]) and not CONNECTOR.search(p_[2])) or not (n_[2][:1].islower() or CONNECTOR.search(p_[2])):
                 continue
             self.join_prev[n_[0]] = (p_[0], p_[1])
             self.join_next[p_[1]] = (n_[0], n_[1])
@@ -196,12 +233,16 @@ class Doc:
         j = bisect.bisect_left(self.bstart, pos)
         b = self.bstart[j] if j < len(self.bstart) else len(self.t)
         before, after = clean(self.t[a:pos]).lstrip(), clean(self.t[pos:b]).rstrip()
-        if a in self.join_prev:
-            pa, pb = self.join_prev[a]
-            before = clean(self.t[pa:pb]).strip() + " " + before
-        if b in self.join_next:
-            na, nb = self.join_next[b]
-            after = after + " " + clean(self.t[na:nb]).strip()
+        for _ in range(40):                                     # a sentence over several lines or pages: follow the joins
+            if a not in self.join_prev:
+                break
+            a, pb = self.join_prev[a]
+            before = clean(self.t[a:pb]).strip() + " " + before
+        for _ in range(40):
+            if b not in self.join_next:
+                break
+            na, b = self.join_next[b]
+            after = after + " " + clean(self.t[na:b]).strip()
         return before, after
 
     def after_bullet(self, pos: int) -> bool:
@@ -249,7 +290,7 @@ class Doc:
         """Where the paragraph that holds pos starts: its block, or, for the second half of a sentence joined across a page
         break, the block of its first half (so the name in both halves is still one sentence)."""
         a = self.block_start(pos)
-        for _ in range(5):
+        for _ in range(40):
             if a not in self.join_prev:
                 break
             a = self.join_prev[a][0]
@@ -290,7 +331,7 @@ class Doc:
             alt = re.search(r"\b(?:alt|title)\s*=\s*[\"']([^\"']+)[\"']", img[0], re.I) if img else None
             size = FONT_SIZE.search(re.search(r"<[^>]*>", self.t[a:b])[0]) if re.search(r"<[^>]*>", self.t[a:b]) else None
             where = f"under the picture “{alt[1]}”" if alt else "on the page"
-            return {"kind": "hidden text", "sentence": words,
+            return {"kind": "hidden text", "sentence": words, "span": (a, b),
                     "block": f"Text printed {where} in a font too small to read ({size[1] + (size[2] or '') if size else 'tiny'}); a reader sees only the picture. Words around the name: {words}"}
         before, after = self.block(pos)
         name = clean(self.t[pos:end])
@@ -303,7 +344,7 @@ class Doc:
             blk = ("…" if i > 2000 else "") + full[max(0, i - 2000):i + 2000] + ("…" if i + 2000 < len(full) else "")
         else:
             blk = full
-        return {"kind": kind, "sentence": sent[:1500], "block": blk.strip()}
+        return {"kind": kind, "sentence": sent[:32000], "block": blk.strip()}     # a sentence whole (Excel's cell limit is 32,767)
 
 
 def merged(spans: list) -> tuple:
@@ -376,7 +417,7 @@ def main() -> None:
     fields = [f for f in fields if f not in ("kind", "block", "period_named")] + ["kind", "block", "period_named"]
     paths = {r["sec_url"]: px.DUMPS / m.name.replace("_manifest.csv", "") / r["file"] for m in px.DUMPS.glob(f"{co}*_manifest.csv")
              for r in csv.DictReader(open(m, encoding="utf-8"))}
-    out, cur, doc, seen, raw_seen = [], None, None, set(), set()
+    out, cur, doc, seen, raw_seen, tiny_shown = [], None, None, set(), set(), {}
     import collections
     n = collections.Counter()
     for r in sorted(rows, key=lambda r: (r["url"], int(r["pos"]) if r["pos"].isdigit() else 0)):
@@ -396,6 +437,9 @@ def main() -> None:
             raise SystemExit(f"position {pos} of {r['url']} does not hold the name: the filing changed since the scan")
         x = doc.mention(pos, m.end())
         place = doc.para_start(pos) if x["kind"] == "sentence" else doc.block_start(pos)
+        if tiny_repeat(tiny_shown, r["url"], x, doc.t, pos, m.end()):
+            n["name already in the words of the row before (text too small to read): listed once"] += 1
+            continue
         if not listed(seen, raw_seen, r["url"], r["sentence"], x["kind"], place, x["sentence"]):
             n["same words in the same paragraph (or same text, not a sentence): listed once"] += 1
             continue

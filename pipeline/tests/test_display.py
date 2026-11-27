@@ -258,5 +258,29 @@ for x in ("( 2,524 )", "Horizon3 Investment Management LLP , Inc .", "a  b", "13
     want = ln["link"]("https://x/y.htm", x).split("#:~:text=", 1)[1]
     check(f"browser_text cleans like findings_excel.link: {x!r}", ln["link"]("https://x/y.htm", FR.browser_text(x)).split("#:~:text=", 1)[1], want)
 
+# 11. text too small to read: a second name inside the words the row before shows is the same place (Dynatrace 8-K
+#     0001773383-26-000059, "of Arize AI, Inc. (the 'Arize Acquisition')"); a name further on, or in another small text, is its own row
+filler = "lorem ipsum dolor sit amet " * 15                       # about 400 characters
+tiny = ('<p><img src="slide1.jpg" alt="slide1"></p><p style="font-size:1pt">Approved Fund means a Fund. ' + filler
+        + 'the proposed acquisition of Arize AI, Inc. (the &#8220;Arize Acquisition&#8221;) shall be deemed permitted. ' + filler
+        + 'Specified Acquisition means the Arize Acquisition. ' + filler + '</p>'
+        + '<p><img src="slide2.jpg" alt="slide2"></p><p style="font-size:1pt">' + filler + 'the Arize Acquisition again. ' + filler + '</p>')
+d11 = P.Doc(tiny)
+shown_, rows11 = {}, []
+for m in re.finditer(r"\barize\b", tiny, re.I):
+    x = d11.mention(m.start(), m.end())
+    if not P.tiny_repeat(shown_, "u", x, tiny, m.start(), m.end()):
+        rows11.append((x["kind"], tiny[m.start():m.start() + 25]))
+check("tiny text: every mention is hidden text", all(k == "hidden text" for k, _ in rows11), True)
+check("tiny text: 'Arize AI, Inc. (the Arize Acquisition)' is one row; the later name and the other slide are rows of their own",
+      [s[:18] for _, s in rows11], ["Arize AI, Inc. (th", "Arize Acquisition.", "Arize Acquisition "])
+check("tiny_repeat leaves other kinds alone", P.tiny_repeat({}, "u", {"kind": "sentence", "span": (0, 9)}, "x", 0, 1), False)
+
+# 12. page number at the foot: a letter prefix is capitals only ("F-12"), never the word before the number
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from pages import FOOT  # noqa: E402
+check("page foot: 'consisting of -116-' is 116", FOOT.search("the second class of directors, consisting of -116-")[1], "116")
+check("page foot: 'F-12' keeps its prefix", FOOT.search("Notes F-12")[1], "F-12")
+
 print("failures:", len(FAILS))
 sys.exit(1 if FAILS else 0)

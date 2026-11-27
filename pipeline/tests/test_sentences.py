@@ -19,6 +19,7 @@ cases=[
  ("The Series A. The Lungpacer note was paid.", "Lungpacer", "The Lungpacer note was paid."),
  ("He said \"we invested in Lungpacer.\" Then he left.", "Lungpacer", "He said \"we invested in Lungpacer.\""),
  ("See No. 5 for Lungpacer details. Next item.", "Lungpacer", "See No. 5 for Lungpacer details."),
+ ("On April 28, 2025, the federal district court in the New Jersey lawsuit, KalshiEx LLC v. Flaherty, ruled. We appealed.", "KalshiEx", "On April 28, 2025, the federal district court in the New Jersey lawsuit, KalshiEx LLC v. Flaherty, ruled."),
 ]
 bad=0
 for txt,needle,exp in cases:

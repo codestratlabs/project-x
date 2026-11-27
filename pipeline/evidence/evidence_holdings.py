@@ -42,7 +42,8 @@ if "--use-validation" in sys.argv and (ev / "validation_fail.csv").exists():    
 
 LOAN = re.compile(r"term\s+loan|delayed\s+draw|revolv|first\s+lien|1st\s+lien|second\s+lien|senior\s+secured|\bloan\b|\bnotes?\b|\bDDTL\b|\bTL\b|SOFR|S\+", re.I)
 SPV = re.compile(r"economic\s+exposure|\bL\.?L\.?C\.?\b|\bL\.?P\.?\b|\bSPV\b|feeder|partnership|class\s+\d+\s+interest|units?\s+of", re.I)
-SERIES = re.compile(r"\b(?:Series|Ser\.)\s*([A-Z]{1,2}(?:-\d)?\d?)\b|\b(Common|Preferred|Class\s+[A-Z])\b", re.I)
+# the class letters are capitals only: case-blind, "a Series of HII Kalshi-A, LLC" (a vehicle's own series) read as "Series OF"
+SERIES = re.compile(r"\b(?:Series|Ser\.)\s*((?-i:[A-Z]{1,2})(?:-\d)?\d?)\b|\b(Common|Preferred|Class\s+(?-i:[A-Z]))\b", re.I)
 FUNDNAME = re.compile(r"((?:[A-Z0-9][\w®&.'’-]*\s+|\([A-Z]{1,4}\)\s+){0,9}(?:Fund|Funds|Portfolio|Trust|Corp\.?|Corporation|Company|Co\.?|Inc\.?|LLC|L\.P\.)(?:,?\s+(?:I{1,3}|IV|VI{0,3}|\d))?)(?=\W|$)")
 FUNDWORD = re.compile(r"\b(fund|portfolio|trust|series|income|growth|equity|opportunit|capital|technology|value|index|strategies)\b", re.I)
 
@@ -469,6 +470,9 @@ def desc(h: dict) -> str:
     if h["position_type"] == "equity":            # an interest held through a named vehicle is its own position
         v = re.search(r"([A-Z][\w&.'’ -]{2,60}?(?:LLC|L\.?P\.?|Fund\s+[IVX]+|Fund|Holdings|SPV)\b)[^|]{0,40}\(?invested in", h["raw"])
         return v[1].lower() if v else ""
+    if h["position_type"] == "spv_interest":       # each vehicle is its own position ("HII Kalshi-05" and "HII Kalshi-06"); footnote marks left out
+        nm = h["raw"].split("|")[0]
+        return re.sub(r"(?:\s*(?:\([a-z0-9]{1,3}\)|[*†‡#]|\d{1,2}(?:\s*,\s*\d{1,2})*))+\s*$", "", nm).strip().lower()
     cells = [c.strip() for c in h["raw"].split("|")[1:]]
     return " ".join(c for c in cells if not re.fullmatch(r"[\d,.()$%\s—–-]*", c))[:120].lower()
 
@@ -478,6 +482,12 @@ for h in out:
     if h["holder_source"].startswith("filer"):               # several funds can share one filer: no fund to compare against
         continue
     grp[(h["holder"], (re.search(r"CIK (\d+)", h["filer"]) or [None, h["filer"]])[1], h["position_type"], h["security"], h["as_of_date"], h["acquisition_date"], desc(h))].append(h)
+# a row that prints no acquisition date (the schedule) belongs with the one row of the same position that does (the
+# restricted-securities table of the same report): one position, told twice
+for k in [k for k in grp if not k[5]]:
+    match = [k2 for k2 in grp if k2[5] and k2[:5] == k[:5] and k2[6] == k[6]]
+    if len(match) == 1:
+        grp[match[0]] += grp.pop(k)
 conflict = []
 def differ(hs: list) -> bool:
     """Two rows disagree only on a field both of them print (a valuation table that gives the value without shares agrees
