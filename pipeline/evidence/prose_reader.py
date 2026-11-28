@@ -380,6 +380,52 @@ def is_sentence(s: str) -> bool:
     return lower >= 0.4 * len(words) or (lower >= 3 and bool(re.search(r"[.!?][\"”’)]?$", s.strip())))
 
 
+# The machine-read text layer of a scanned page reads a stamp, seal or signature as symbol salad: "r '~'{;I;// 1&Hni ~
+# COMHIHk>ttlJU191CS .._.....JO. ?Ol .. o arize on" for "Notarized online" (Bryan Garnier X-17A-5, 2023). A token (text
+# between spaces) is noise when, with its quotes, brackets and end punctuation off, it holds a symbol where printed words never do.
+NOISE = re.compile(r"[{}|]"                                   # a brace or a bar
+                   r"|(?<=[^\W\d_])[~<>;?!•](?=[^\W\d_])"     # ~ < > ; ? ! • between two letters ("k>t"); "p<0.05", "~$350" are text
+                   r"|(?<=[\da-z])&|&(?=[\da-z])"             # & next to a digit or a small letter ("1&Hni"); "S&P", "AT&T" join capitals
+                   r"|^[?!;]"                                 # a word that starts with ? ! ;
+                   r"|^[._]*(?:\._|_\.)[._]*(?=[^\W_])")      # dots and underscores mixed before a letter (".._.....JO")
+NOISE_MARK = re.compile(r"[~{}\\^`]")                         # marks alone: "~", "}" are noise; "|", "$", "—", "....", "____" are print
+GARBLE_SPAN, GARBLE_MIN = 8, 4                                # half of some 8 tokens in a row; readable filing text reaches 2 at most
+
+
+def noise_token(tok: str):
+    """True for symbol noise, False for a word or a number, None for a token that counts neither way: marks only ("|",
+    "$", "—", "...."), and a single letter (an initial, a unit, a checkbox read as "D", a word the PDF split: "m y")."""
+    core = tok.lstrip("\"'“‘([").rstrip(")\"'”’].,;:!?*†‡")
+    if not re.search(r"[^\W_]", tok):
+        return True if NOISE_MARK.search(tok) else None
+    if len(core) == 1 and core.isalpha():
+        return None
+    return bool(NOISE.search(core))
+
+
+def garble(s: str) -> int:
+    """The most noise tokens in any GARBLE_SPAN counted tokens in a row: the readable lines joined around a stamp do not
+    hide it, as a share of the whole text would."""
+    seq = [x for x in map(noise_token, s.split()) if x is not None]
+    best = n = 0
+    for i, x in enumerate(seq):
+        n += x - (seq[i - GARBLE_SPAN] if i >= GARBLE_SPAN else 0)
+        best = max(best, n)
+    return best
+
+
+def unreadable(s: str) -> bool:
+    """Machine-read text that is not words: GARBLE_MIN noise tokens in some GARBLE_SPAN tokens in a row. A stray misread in
+    a readable line ("affirm}", "17a-5{e)(3)") is one token, never enough."""
+    return garble(s) >= GARBLE_MIN
+
+
+def pdf_kind(s: str) -> str:
+    """A PDF has no tags: the line is read as extracted. "pdf unreadable" when that text is not words (the text layer of a
+    scanned page: the printed words differ), "pdf line" for running text, else "pdf table line"."""
+    return "pdf unreadable" if unreadable(s) else "pdf line" if is_sentence(s) else "pdf table line"
+
+
 def junk(s: str) -> str:
     """Why a sentence is not clean text ("" when it is clean). A check on the output, used by the tests."""
     if re.search(r"<[a-zA-Z/!]|\b(?:font-[a-z]+|margin[a-z-]*|padding[a-z-]*|text-[a-z]+|line-height|color|width|display)\s*:\s*[^;\"]{1,40};|\b(?:style|class|colspan|href|id)\s*=", s):
@@ -393,8 +439,8 @@ def junk(s: str) -> str:
 
 def main() -> None:
     """Rewrite out/<co>/evidence/prose_sentences.csv: each mention the table readers did not take is read again from the
-    filing at its position and given a kind (sentence / hidden / table cell / heading or label / pdf line) and its whole
-    block. The scan's own text is kept in prose_sentences_raw.csv."""
+    filing at its position and given a kind (sentence / hidden / table cell / heading or label / pdf line /
+    pdf unreadable) and its whole block. The scan's own text is kept in prose_sentences_raw.csv."""
     import csv
     import shutil
     import sys
@@ -423,7 +469,7 @@ def main() -> None:
     for r in sorted(rows, key=lambda r: (r["url"], int(r["pos"]) if r["pos"].isdigit() else 0)):
         p = paths.get(r["url"])
         if not p or not p.exists() or p.suffix.lower() not in (".htm", ".html") or not r["pos"].isdigit():
-            k = "pdf line" if is_sentence(r["sentence"]) else "pdf table line"     # a PDF has no tags: the line is read as extracted
+            k = pdf_kind(r["sentence"])
             out.append({**r, "kind": k, "block": r["sentence"]})
             n[k] += 1
             continue

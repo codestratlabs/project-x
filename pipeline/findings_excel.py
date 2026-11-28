@@ -26,7 +26,9 @@ from openpyxl.worksheet.hyperlink import Hyperlink
 csv.field_size_limit(10**9)
 co, name, dest = sys.argv[1], sys.argv[2], Path(sys.argv[3])
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # pipeline/: paths.py
+sys.path.insert(0, str(Path(__file__).resolve().parent / "evidence"))
 import paths as px  # noqa: E402
+import prose_reader as PR  # noqa: E402  unreadable(): a PDF's machine-read text that is not words
 
 ev = px.OUT / co / "evidence"
 rd = lambda p: list(csv.DictReader(open(p, encoding="utf-8"))) if p.exists() else []   # noqa: E731
@@ -375,13 +377,19 @@ WHY = lambda r: ("Verified: in Holdings" if r["evidence_id"] in held_ids else   
                  "Not a position: " + (subtotal[r["evidence_id"]] or "issuer subtotal") if r["evidence_id"] in subtotal else
                  "Not a position: no amount in the row" if not any(r.get(k) for k in ("qty", "cost", "value", "commitment")) else
                  "Not in Holdings: no rule placed this row (check by eye)")
+# A PDF line whose machine-read text is not words (prose_reader.unreadable: a scanned page's text layer read a stamp or seal
+# as symbols), a table line here or a "pdf unreadable" prose row below, keeps that text but labelled: the column promises
+# the words as printed
+SCAN = "scanned page: the PDF's machine-read text is unreadable; the printed words differ"
+NOT_PRINTED = f"NOT AS PRINTED ({SCAN}): "
 allr = []
 for r in E.values():
     l_ = LOCALL.get(r["evidence_id"], {})
     li = list_item(r)
-    allr.append(dict(kind="list item" if li else {"table": "table row", "iXBRL tag": "iXBRL tag", "N-CEN XML": "N-CEN XML", "pdf line": "PDF line", "text layout": "text block"}.get(r["method"], r["method"]),
+    garbled = r["method"] == "pdf line" and PR.unreadable(readable(r))
+    allr.append(dict(kind="list item" if li else "PDF line, unreadable" if garbled else {"table": "table row", "iXBRL tag": "iXBRL tag", "N-CEN XML": "N-CEN XML", "pdf line": "PDF line", "text layout": "text block"}.get(r["method"], r["method"]),
                      form=r["form"], filer=re.sub(r"\s*\(CIK \d+\)", "", r["filer"]), filed=r["file_date"], asof=r.get("report_date") or r["as_of"] or printed_date(r),
-                     text=readable(r).replace(" | ", " ", 1) if li else readable(r), status=WHY(r), page=l_.get("page", ""), link=row_link(r["url"], l_, l_.get("search_text", ""), cell_prefix(r["raw"], l_.get("prefix", ""), l_.get("search_text", ""))), acc=r["accession"]))
+                     text=readable(r).replace(" | ", " ", 1) if li else NOT_PRINTED + readable(r) if garbled else readable(r), status=WHY(r), page=l_.get("page", ""), link=row_link(r["url"], l_, l_.get("search_text", ""), cell_prefix(r["raw"], l_.get("prefix", ""), l_.get("search_text", ""))), acc=r["accession"]))
 # Mentions outside tables, read again by the filing's structure (evidence/prose_reader.py): the sentence that names the
 # company with its whole block, or a name / heading / cell that is not a sentence. Mentions inside hidden XBRL data are
 # not on any page and are counted on the About sheet, not listed.
@@ -394,7 +402,8 @@ KIND = {"sentence": ("sentence", "Sentence that names the company"), "pdf line":
         "table cell": ("table cell", "Names the company in a table cell with no amount"),
         "list item": ("list item", "Names the company in a line of a list (not a full sentence)"),
         "hidden text": ("hidden text", "Names the company in text too small to read on the page (e.g. the text layer under a slide picture); a reader sees only the picture"),
-        "pdf table line": ("PDF table line", "Held back: a line of a PDF table that names the company; its amounts are not read by rule, check by eye")}
+        "pdf table line": ("PDF table line", "Held back: a line of a PDF table that names the company; its amounts are not read by rule, check by eye"),
+        "pdf unreadable": ("PDF text, unreadable", f"Held back: {SCAN}; read the page itself")}
 n_hidden = 0
 for p_ in prose:
     if p_["kind"] == "hidden":
@@ -403,7 +412,7 @@ for p_ in prose:
     l_ = LOCALL.get(f"S{p_['accession']}:{p_['pos']}", {})
     kind, status = KIND[p_["kind"]]
     allr.append(dict(kind=kind, form=p_["form"], filer=re.sub(r"\s*\(CIK \d+\)", "", p_["filer"]), filed=p_["file_date"], asof=p_.get("period_named") or p_.get("period", ""),   # the period its text names, else the filing's own period (never a table's heading date)
-                     text=p_["sentence"][:32000] if p_["kind"] in ("sentence", "list item") else p_["sentence"][:1000], status=f"Not the company: {LOOKS[p_['accession']]}" if p_["accession"] in LOOKS else status, para=p_["block"][:4000] if p_["kind"] in ("sentence", "hidden text", "list item") else "",
+                     text=p_["sentence"][:32000] if p_["kind"] in ("sentence", "list item") else (NOT_PRINTED if p_["kind"] == "pdf unreadable" else "") + p_["sentence"][:1000], status=f"Not the company: {LOOKS[p_['accession']]}" if p_["accession"] in LOOKS else status, para=p_["block"][:4000] if p_["kind"] in ("sentence", "hidden text", "list item") else "",
                      page=l_.get("page", ""), link=row_link(p_["url"], l_, l_.get("search_text", "")), acc=p_["accession"]))
 allr.sort(key=lambda r: (r["filed"], r["acc"]))
 AC = [("#", "#", 6), ("kind", "Kind", 11), ("form", "Form", 8), ("filer", "Filed by", 28), ("filed", "Filing date", 11), ("asof", "As of", 11),

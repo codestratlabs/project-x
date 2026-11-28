@@ -25,11 +25,12 @@ F = list(csv.DictReader(open(ev / "facts_from_evidence.csv", encoding="utf-8")))
 P = collections.defaultdict(list)
 for p in csv.DictReader(open(ev / "prose_sentences.csv", encoding="utf-8")):
     P[p["accession"]].append(p)
-local = collections.defaultdict(list)
+local, by_url = collections.defaultdict(list), {}
 for man in sorted(px.DUMPS.glob(f"{co}*_manifest.csv")):
     f = man.name.replace("_manifest.csv", "")
     for r in csv.DictReader(open(man, encoding="utf-8")):
         local[r["accession"]].append(px.DUMPS / f / r["file"])
+        by_url[r["sec_url"]] = px.DUMPS / f / r["file"]   # an accession holds several files (a 10-Q and its exhibits)
 from pages import BREAK, FOOT, breaks_of, page_at, txt   # noqa: E402,F401
 import fragments as FR   # noqa: E402  link text that lands on its own row (checked against the whole filing)
 
@@ -136,24 +137,34 @@ def fit(cands: list, blocks: list) -> str:
         if c and any(c in b for b in blocks):
             return c
     return ""
+
+
+def own_html(url: str, paths: list, by_url: dict):
+    """The HTML file a row was read from (its url). Its position, table row and sentence are in that file, not in the
+    accession's first one (an exhibit's signature block is not in the 10-Q). The accession's first HTML file when no
+    manifest names the url; None when the row's own file is not HTML."""
+    p = by_url.get(url)
+    if p is None or not p.exists():
+        return next((x for x in paths if x.suffix.lower() in (".htm", ".html")), None)
+    return p if p.suffix.lower() in (".htm", ".html") else None
 for n, (acc, items) in enumerate(sorted(need.items())):
     paths = [p for p in local.get(acc, []) if p.exists()]
-    cache = {}
+    cache = {}                                         # this accession's files, each read once
 
     def text_of(p):
         if p not in cache:
-            cache.clear()
             t = re.sub(r"</?(?:table|tr|td|th)\b", lambda x: x[0].lower(), p.read_text(encoding="utf-8", errors="ignore"), flags=re.I)
             cache[p] = (t, breaks_of(t))
-            cache["plain"] = txt(t)
-            cache["blocks"] = blocks_of(t)
+            cache["plain", p] = txt(t)
+            cache["blocks", p] = blocks_of(t)
+        cache["plain"], cache["blocks"] = cache["plain", p], cache["blocks", p]   # the file of the row being placed
         return cache[p]
 
     def page_of(p):
         t_, _ = text_of(p)
-        if cache.get("page") is None:
-            cache["page"] = FR.Page(t_)
-        return cache["page"]
+        if cache.get(("page", p)) is None:
+            cache["page", p] = FR.Page(t_)
+        return cache["page", p]
     for kind, it in items:
         if kind == "h":
             e = E[it["evidence_id"]]
@@ -164,7 +175,7 @@ for n, (acc, items) in enumerate(sorted(need.items())):
             elif e["method"] == "N-CEN XML":
                 res.update(page="-", search_text="principalTransaction", where="XML section principalTransactions")
             else:
-                p = next((x for x in paths if x.suffix.lower() in (".htm", ".html")), None)
+                p = own_html(e["url"], paths, by_url)
                 if p:
                     t, br = text_of(p)
                     if e["method"] == "iXBRL tag":
@@ -199,7 +210,7 @@ for n, (acc, items) in enumerate(sorted(need.items())):
             if str(it["pos"]).startswith("page"):
                 res["page"] = it["pos"].replace("page ", "")
             else:
-                p = next((x for x in paths if x.suffix.lower() in (".htm", ".html")), None)
+                p = own_html(it["url"], paths, by_url)
                 if p and str(it["pos"]).isdigit():
                     t, br = text_of(p)
                     res["page"] = page_at(t, br, int(it["pos"]))
@@ -213,7 +224,7 @@ for n, (acc, items) in enumerate(sorted(need.items())):
                 res.update(page="-", search_text="principalTransaction", where="XML section principalTransactions")
             else:
                 p_ = next((x for x in P.get(acc, []) if x["sentence"][:200] in it["sentence"] or it["sentence"][:200] in x["sentence"]), None)
-                p = next((x for x in paths if x.suffix.lower() in (".htm", ".html")), None)
+                p = own_html(p_["url"], paths, by_url) if p_ else None
                 if p_ and p and str(p_["pos"]).isdigit():
                     t, br = text_of(p)
                     res["page"] = page_at(t, br, int(p_["pos"]))
