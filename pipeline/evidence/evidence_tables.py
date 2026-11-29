@@ -24,6 +24,8 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # pipeline/: paths.py, pages.py
 import paths as px  # noqa: E402
 import second_reader as L2      # noqa: E402  the second table reader (its own table and date rules)
+import prose_reader as PR        # noqa: E402  is_sentence: running text vs a table row
+import tree_reader as TR         # noqa: E402  tables as a browser builds them (lxml)
 import layout_reader as LR      # noqa: E402  filings made of absolutely placed text boxes (HTML converted from PDF)
 import prose_reader as PR        # noqa: E402  its paragraph blocks: a sentence is listed once per paragraph, not once per filing
 MONTH = r"(?:January|February|March|April|May|June|July|August|September|October|November|December)"
@@ -53,12 +55,14 @@ def grid(tr: str) -> list:
 
 
 def header_of(rows: list) -> list:
-    """The printed header cells of a table, or nothing. A header row names a value or a cost column and holds no large
-    number. Only a table with no such row may take a row that names a commitment column (an unfunded-commitments table
-    prints its own header: "Total commitments | Less: drawn | Total undrawn")."""
+    """The printed header cells of a table, or nothing (rows: the cells of each row above the company's row, see grid).
+    A header row names a value or a cost column and holds no large number. Only a table with no such row may take a row
+    that names a commitment column (an unfunded-commitments table prints its own header: "Total commitments | Less: drawn
+    | Total undrawn")."""
     for words in (r"\bvalue\b|\bcost\b", r"\bcommitments?\b|\bundrawn\b|\bunfunded\b"):
-        for tr in rows[:30]:
-            g = grid(tr)
+        for g in rows[:30]:
+            if g is None:                              # a hidden row (tree reader)
+                continue
             joined = " ".join(c[2] for c in g)
             if g and len(joined) < 240 and re.search(words, joined, re.I) and not re.search(r"\d,\d{3}", joined):
                 return g
@@ -240,7 +244,9 @@ def from_ixbrl(t: str, key: str) -> list:
     return out
 
 
-def from_table(t: str, m, key: str, last: list):
+def regex_rows(t: str, m, key: str):
+    """The regular-expression reading of the table around a mention: (table start, cells of each row, row index), or None.
+    Kept as the cross-check of the tree reader (tree_reader.py)."""
     a = t.rfind("<table", 0, m.start())
     z = t.find("</table>", m.end())
     if a < 0 or z < 0 or t.rfind("</table>", a, m.start()) >= 0 or z - a > 2000000:
@@ -252,18 +258,56 @@ def from_table(t: str, m, key: str, last: list):
         row = sum(1 for _ in re.finditer(r"<tr\b", t[a:m.start()], re.I)) - 1
     if row < 0 or row >= len(trs):
         return None
-    g = grid(trs[row])
+    rows = [grid(tr) for tr in trs[:min(row, 30)]] + [[]] * max(0, row - 30) + [grid(tr) for tr in trs[row:row + 2]]
+    return a, rows, row
+
+
+def tree_rows(t: str, m, key: str, tree):
+    """The tree reading (lxml) of the table around a mention, in the same shape as regex_rows. The row index given back is
+    counted the way the later steps count it (the n-th '<tr' of the table in the raw text), so written_proof and
+    validate_all, which read the row again by that count, stay an independent check of this reading."""
+    if z_too_big(t, m):
+        return None
+    got = tree.rows_at(m.start())
+    if isinstance(got, str):
+        return None
+    a, rows, ri = got
+    row = t[a:m.start()].count("<tr") - 1
+    if row < 0 or ri >= len(rows) or rows[ri] is None:
+        return None
+    return a, rows, ri, row
+
+
+def z_too_big(t: str, m) -> bool:
+    a = t.rfind("<table", 0, m.start())
+    z = t.find("</table>", m.end())
+    return a >= 0 and z >= 0 and z - a > 2000000
+
+
+def from_table(t: str, m, key: str, last: list, tree=None):
+    if tree is None:
+        got = regex_rows(t, m, key)
+        if got is None:
+            return None
+        a, rows, row = got
+        ri = row
+    else:
+        got = tree_rows(t, m, key, tree)
+        if got is None:
+            return None
+        a, rows, ri, row = got
+    g = rows[ri]
     if not any(re.search(key, c[2], re.I) for c in g):
         return None
     if prose_cell(g, key):                      # a paragraph placed in a table for layout (a director's bio): read as a sentence
         return None
-    if len(g) == 1 and row + 1 < len(trs):     # the issuer on its own row, its instrument and numbers on the next
-        nx = grid(trs[row + 1])
+    if len(g) == 1 and ri + 1 < len(rows) and rows[ri + 1]:     # the issuer on its own row, its instrument and numbers on the next
+        nx = rows[ri + 1]
         if any(NUMBER.match(c[2]) for c in nx):
             g = g + nx
     if len(g) == 2 and re.fullmatch(r"\d{1,2}\.\d{1,2}%?", g[1][2]):
         return dict(problem="percent summary, not a position", name=g[0][2][:120], raw=" | ".join(c[2] for c in g)[:1500], table=a, row=row, header="", unit="", unit_factor=None, method="table", qty=None, cost=None, value=None, date="")
-    h, src = header_of(trs[:row]), "same table"
+    h, src = header_of(rows[:ri]), "same table"
     if not h and last and last[0]:
         h, src = last[0], "earlier table"
     if h and src == "same table":
@@ -416,16 +460,16 @@ def key_in(tr, key):
 
 def from_text(t: str, m, key: str):
     """Layouts without table rows: name first, then the footnotes, then shares and value."""
-    x = text(t[m.start():m.start() + 1400])
+    x = re.sub(r"<[^>]*$", "", text(t[m.start():m.start() + 4000]))     # EC-30: one word per <div> (T. Rowe): 1400 characters ended before the value; a cut tag at the end is dropped
     r = re.match(r"(.{0,170}?(?:\)|\.{2,}|\bDate:[^,]{0,20}, Cost \$[\d,]+[^0-9]{0,4}))\s*(?:\([\da-z]+\)\s*)*[.\s]*(\d[\d,]*)\s+(\d[\d,]*)\b", x)
-    if not r or not re.search(r"series|inc|preferred|common", r[1], re.I):
+    if not r or not re.search(r"series|inc|preferred|common|\bclass\s+[A-Z]\b|acquisition date", r[1], re.I):   # EC-30: "Databricks, Class A, Acquisition Date: ..." too
         return None
     z = text(t[max(0, m.start() - 1500):m.start()])
     if not re.search(r"\.{2,}|Cost \$|\(\d\)|\([a-z]\)", r[0]):
         return None
     f, u = page_unit(t, m.start())
     c = re.search(r"cost[:\s]*\$\s*([\d,]+(?:\.\d+)?)", r[0], re.I)
-    return dict(method="text layout", name=r[1][:140], qty=float(r[2].replace(",", "")), cost=float(c[1].replace(",", "")) if c else None, value=float(r[3].replace(",", "")), date="", table="text", row=m.start(), header="shares then value, as laid out", unit=u or "no unit printed; dollars", unit_factor=f or 1, raw=x[:300], problem="", qty_factor=1)
+    return dict(method="text layout", name=r[1][:140], qty=float(r[2].replace(",", "")), cost=float(c[1].replace(",", "")) if c else None, value=float(r[3].replace(",", "")), date="", table="text", row=m.start(), header="shares then value, as laid out", unit=u or "no unit printed; dollars", unit_factor=f or 1, raw=f"{x[:r.start(2)].strip()} | {r[2]} | {r[3]}", problem="", qty_factor=1)   # EC-30: the row as matched, name to value; EC-37: as the cells of the page's table (name | shares | value), like an HTML table row
 
 
 def from_layout(t: str, m, key: str, lay):
@@ -467,6 +511,106 @@ def from_layout(t: str, m, key: str, lay):
 
 
 PDF_PROSE: list = []
+PDF_STUTTER: list = []
+PDF_AMT = re.compile(r"(?<![\w/.%(+-])(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+|\d+|—)(?![\w/%)]|\.?\d|,\d|\s*%)")
+
+
+def pdf_row(lines: list, j: int, key: str) -> str:
+    """The lines of one table row of a PDF: from the line naming the company (and the line before it when the name starts
+    there, e.g. 'Investment in Aeon Partners Fund Series DB' / '(Databricks, Inc.)* ... 716 538') down to the first line
+    that carries at least two amounts (dates, percents and note marks such as (10) are not amounts). Lines of the rows
+    above and below are left out: their numbers belong to other companies."""
+    m = re.search(key, lines[j], re.I)
+    k = next((x for x in range(j, min(len(lines), j + 6)) if len(PDF_AMT.findall(lines[x][m.end():] if x == j else lines[x])) >= 2), None)
+    if k is None:                                       # no line with two amounts: not a table row (a chart or a legend
+        return ""                                       # does not pair a label with its value in the text): keep the context
+    a = j - 1 if j > 0 and re.match(r"[(a-z]", lines[j]) and lines[j - 1] and not PDF_AMT.search(lines[j - 1]) else j
+    return " ".join(x for x in lines[a:k + 1] if x)
+
+
+def pdf_text(t: str) -> str:
+    """pdfium marks a hyphen printed at a line end with U+FFFE: it is a printed hyphen, so write '-' (as on the page).
+    Private-use characters are icon glyphs (bullets, arrows) with no text meaning: drop them."""
+    return re.sub("[\ue000-\uf8ff]", "", t.replace("\ufffe\r\n", "-").replace("\ufffe", "-"))
+
+
+def stutter(s: str) -> bool:
+    """A word fragment printed again and again, e.g. 'Databricks abricks agr abricks agr': the PDF draws the same text
+    several times with small offsets and the text layer keeps every copy."""
+    toks = [t.lower() for t in re.findall(r"[A-Za-z]{3,}", s)]
+    for i in range(len(toks) - 1):                          # a word, then its own tail repeated: 'databricks abricks ... abricks ... abricks'
+        w, t = toks[i], toks[i + 1]
+        if t != w and w.endswith(t) and toks[i + 1:i + 9].count(t) >= 3:
+            return True
+    return False
+
+
+def ocr_clean(s: str) -> str:
+    """Text a PDF carries for a picture (logos in a diagram) is OCR output with marks such as '~', ')(', '~I', '.:Ill ■ ......'.
+    When a line has three or more such marks ('~' or '■'), keep only the words (two or more characters, starting and
+    ending with a letter or digit); the marks are not printed text."""
+    toks = s.split()
+    if sum(1 for t in toks if "~" in t or "■" in t) < 3:
+        return s
+    return " ".join(t for t in toks if len(t) >= 2 and re.fullmatch(r"[A-Za-z][A-Za-z0-9'’&-]*[A-Za-z0-9]", t))
+
+
+PDF_SPLIT = re.compile(r"(?<=[.!?])\s+(?=[A-Z])")
+
+
+def _pdf_split(lines: list, lo: int, hi: int, j: int):
+    """Lines lo..hi-1 joined; the (start, end) of each sentence, and the span of line j in the joined text. A newspaper page
+    reference printed after a sentence at the end of a line ("... later this year. B1") belongs to the item before it."""
+    parts = [(k, x) for k, x in enumerate(lines[lo:hi], lo) if x]
+    flat, a0 = "", 0
+    for k, x in parts:
+        flat += " " if flat else ""
+        if k == j:
+            a0 = len(flat)
+        flat += x
+    seps = list(PDF_SPLIT.finditer(flat))
+    starts, ends = [0] + [m.end() for m in seps], [m.start() for m in seps] + [len(flat)]
+    for k in range(1, len(starts)):
+        ref = re.match(r"[A-Z]\d{1,2}(?= )", flat[starts[k]:ends[k]])
+        if ref and any(re.search(r"[.!?][\"”’)]?\s+" + ref[0] + "$", x) for _, x in parts):
+            ends[k - 1] = starts[k] + len(ref[0])
+            starts[k] += len(ref[0]) + 1
+    return flat, list(zip(starts, ends)), a0, a0 + len(lines[j])
+
+
+SENT_END = re.compile(r"[.!?][\"”’)]?$")
+
+
+def pdf_sentences(lines: list, j: int, key: str) -> list:
+    """The sentences of lines j-3 .. j+3 that lie on line j and name the company. A sentence of running text that is cut at the
+    window's last line is read on, up to 8 more lines, when it ends there with a full stop and no bullet starts on the way."""
+    lo = max(0, j - 3)
+    flat, spans, a0, z0 = _pdf_split(lines, lo, j + 4, j)
+    out = []
+    for n, (s0, s1) in enumerate(spans):
+        snt = flat[s0:s1]
+        if s1 <= a0 or s0 >= z0 or not re.search(key, snt, re.I):
+            continue
+        if n == len(spans) - 1 and j + 4 < len(lines) and not SENT_END.search(snt) and PR.is_sentence(snt):
+            for hi in range(j + 5, min(len(lines), j + 12) + 1):
+                f2, sp2, _, _ = _pdf_split(lines, lo, hi, j)
+                e2 = next((f2[x:y] for x, y in sp2 if x == s0), "")
+                if re.search(r"[•●■▪]", e2[len(snt):]):
+                    break
+                if e2 != snt and any(x == s0 for x, _ in sp2[:-1]) and SENT_END.search(cut_tail(e2, key)):     # a later sentence starts after it
+                    snt = e2
+                    break
+        out.append(snt)
+    return out
+
+
+def cut_tail(s: str, key: str) -> str:
+    """Text after the sentence's last full stop that has no lower-case letter and does not name the company is not part
+    of the sentence (e.g. a page stamp in a font whose letters do not decode: ')LOHGSXUVXDQWWR5XOH')."""
+    m = re.fullmatch(r"(.*[.!?][\"”’)]?)\s+([^a-z]+)", s, re.S)
+    if m and re.search(r"[A-Za-z]", m[2]) and not re.search(key, m[2], re.I):
+        return m[1]
+    return s
 
 
 def from_ncen(t: str, key: str) -> list:
@@ -496,7 +640,7 @@ def from_pdf(p: Path, key: str) -> list:
     for i in range(len(doc)):
         pg = doc[i]
         tp = pg.get_textpage()
-        txt = tp.get_text_range()
+        txt = pdf_text(tp.get_text_range())
         tp.close()
         pg.close()
         if not re.search(key, txt, re.I):
@@ -515,10 +659,14 @@ def from_pdf(p: Path, key: str) -> list:
                     row = ln if LEADER.search(ln) else ln + " " + nxt
                     PDF_PROSE.append({"pos": f"page {i + 1}", "sentence": re.sub(r"\s+", " ", row)[:1500], "near_heading_date": ""})
                     continue
-                flat = re.sub(r"\s+", " ", " ".join(lines[max(0, j - 3):j + 4]))
-                for snt in re.split(r"(?<=[.!?])\s+(?=[A-Z])", flat):
-                    if re.search(key, snt, re.I):
-                        PDF_PROSE.append({"pos": f"page {i + 1}", "sentence": snt[:1500], "near_heading_date": ""})
+                for snt in pdf_sentences(lines, j, key):
+                    snt = ocr_clean(cut_tail(snt, key))
+                    if stutter(snt):                    # text printed twice on top of itself (shadow / overlay): unreadable copy
+                        PDF_STUTTER.append(snt)
+                        continue
+                    if not PR.is_sentence(snt) and re.search(r"\d", snt):
+                        snt = pdf_row(lines, j, key) or snt   # a table row broken over lines: its own lines only
+                    PDF_PROSE.append({"pos": f"page {i + 1}", "sentence": snt[:1500], "near_heading_date": ""})
                 continue
             head = next((h for h in reversed(lines[max(0, j - 60):j]) if re.search(r"\b(value|cost)\b", h, re.I) and not re.search(r"\d,\d{3}", h) and len(h) < 200), "")
             order = sorted((re.search(rx, head, re.I).start(), n) for n, rx in labels[1:] if re.search(rx, head, re.I))
@@ -543,7 +691,7 @@ def sentence(t: str, m) -> str:
     return (left + " " + right).strip()[:1500]
 
 
-CACHE_V = "px12-sentence-per-paragraph"    # cache version key (a stored value, not a module name): bump when a reader changes, so cached rows of older code are not reused
+CACHE_V = "px13-ec32-sentence-per-paragraph"    # cache version key (a stored value, not a module name): bump when a reader changes, so cached rows of older code are not reused
 RECOVER = ("no column header found", "amount cells at the end of the row but", "no number under a known column")
 
 
@@ -592,15 +740,24 @@ def norm_any(d: str) -> str:
     return L2.norm_date(d) or (L2.num_date(n) if n else "")
 
 
+SCHED_TITLE = re.compile(L2.PRE + L2.SP + r")*(?:(?:schedules?|portfolios?|statements?|summary)" + L2.SP + r"of" + L2.SP + r"(?:portfolio" + L2.SP + r")?investments\b|"
+                         r"statements?" + L2.SP + r"of" + L2.SP + r"net" + L2.SP + r"assets\b|investment" + L2.SP + r"portfolio\b)", re.I)   # EC-32: a schedule's title, dated or not
+
+
 def in_notes(ctx2: dict, pos: int) -> bool:
     """Is pos after a 'Notes to (the) Financial Statements' heading that follows the last schedule heading above it?"""
     if "notes_at" not in ctx2:
         t = ctx2["t"]
         ctx2["notes_at"] = [m.start() for m in L2.END_RAW.finditer(t) if re.search(r"notes", m[0], re.I) and m[0][0].isupper()
                             and L2.AT_START.search(t[max(0, m.start() - 80):m.start()])]
+    if "titles_at" not in ctx2:          # EC-32: schedule titles, dated or not, that open their element
+        t = ctx2["t"]
+        ctx2["titles_at"] = [m.start() for m in SCHED_TITLE.finditer(t) if L2.AT_START.search(t[max(0, m.start() - 80):m.start()])]
     heads = [p for p, *_ in L2.heads_of(ctx2) if p < pos]
     last = max(heads) if heads else -1
-    return any(last < p < pos for p in ctx2["notes_at"])
+    # EC-32: a notes heading followed by a schedule title before the row (the next fund's schedule, a schedule printed after the notes,
+    # or a table-of-contents line before the schedule) does not put the row in the notes
+    return any(last < p < pos and not any(p < s < pos for s in ctx2["titles_at"]) for p in ctx2["notes_at"])
 
 
 def after_date(row_date: str, period: str) -> bool:
@@ -649,10 +806,34 @@ def check_date(d: str, src: str, sch: str, ctx2: dict, pos: int, filed: str, per
     return d, src, sch
 
 
+DIFF_FIELDS = ("name", "qty", "cost", "value", "commitment", "date", "unit_factor", "problem", "header")
+
+
+def reader_diff(a, b) -> dict:
+    """Where the tree reading and the regex reading of one mention differ (spacing of text is not a difference)."""
+    if a is None and b is None:
+        return {}
+    if a is None or b is None:
+        return {"kind": "only regex reads a row" if a is None else "only tree reads a row", "fields": "",
+                "tree": (a or {}).get("raw", ""), "regex": (b or {}).get("raw", "")}
+    sq = lambda x: re.sub(r"\s+", "", str(x if x is not None else ""))    # noqa: E731
+    diff = [k for k in DIFF_FIELDS if sq(a.get(k)) != sq(b.get(k))]
+    if not diff:
+        return {}
+    kind = "values differ" if any(k in ("qty", "cost", "value", "commitment", "unit_factor") for k in diff) else "text differs"
+    return {"kind": kind, "fields": ",".join(diff), "tree": json.dumps({k: a.get(k) for k in diff})[:600],
+            "regex": json.dumps({k: b.get(k) for k in diff})[:600], "tree_raw": a.get("raw", ""), "regex_raw": b.get("raw", "")}
+
+
+def why_none(tree, m) -> str:
+    got = tree.rows_at(m.start())
+    return got if isinstance(got, str) else "the tree's row of the mention does not name the company in a cell"
+
+
 def scan(job: tuple) -> dict:
     path, key, cache, form, acc, *rest = job
     filed = rest[0] if rest else ""
-    c = Path(cache) / (hashlib.sha1(f"{acc}/{Path(path).name}|{CACHE_V}|{key}".encode()).hexdigest() + ".json")   # by filing, not by folder: works on any machine
+    c = Path(cache) / (hashlib.sha1(f"{acc}/{Path(path).name}|{CACHE_V}{'|pdf3' if str(path).lower().endswith('.pdf') else ''}|{key}".encode()).hexdigest() + ".json")   # by filing, not by folder: works on any machine
     if c.exists():
         res = json.loads(c.read_text(encoding="utf-8"))
         res["path"] = path
@@ -663,8 +844,9 @@ def scan(job: tuple) -> dict:
     try:
         p = Path(path)
         if p.suffix.lower() == ".pdf":
-            PDF_PROSE.clear()
+            PDF_PROSE.clear(); PDF_STUTTER.clear()
             res["rows"] += from_pdf(p, key)
+            res["pdf_overlay_dropped"] = list(PDF_STUTTER)
             seen_p = set()
             res["prose"] = [x for x in PDF_PROSE if not (x["sentence"] in seen_p or seen_p.add(x["sentence"]))]
         elif p.suffix.lower() == ".xml":
@@ -680,8 +862,13 @@ def scan(job: tuple) -> dict:
             ctx2 = {"t": t, "filed": filed}          # the second reader's state: schedule and notes headings, read once per filing
             last, seen, prose_seen, bends = [[]], set(), set(), None
             lay = LR.Layout(t) if len(re.findall(r"position\s*:\s*absolute", t[:400000], re.I)) > 200 else None
+            tree, last_rx = TR.TableTree(t, key), [[]]
             for m in re.finditer(key, t, re.I):
-                r = from_table(t, m, key, last)
+                r = from_table(t, m, key, last, tree)           # the tree reader reads the table
+                rx = from_table(t, m, key, last_rx)             # the regex reader, as the cross-check
+                d = reader_diff(r, rx)
+                if d:
+                    res.setdefault("reader_diff", []).append({"pos": m.start(), **d, "tree_why": why_none(tree, m) if r is None else ""})
                 if r is not None and r.get("method") == "table":
                     r = second_reading(t, m, key, ctx2, r)
                 if r is None:
@@ -747,25 +934,32 @@ def main() -> None:
     jobs = sorted(((p, key, str(cache), files[p]["form"], files[p]["accession"], files[p].get("file_date", "")[:10]) for p in files), key=lambda j: Path(j[0]).stat().st_size if Path(j[0]).exists() else 0)
     head = ["accession", "form", "file_date", "filer", "as_of", "as_of_source", "schedule", "method", "name", "qty", "qty_factor", "cost", "value", "commitment", "unit_factor", "date", "header", "unit", "raw", "table", "row", "problem", "align", "methods", "url", "second_reading", "printed_as_of"]   # new column last: every main column keeps its place
     n = collections.Counter()
+    df = open(ev / "reader_diff.csv", "w", newline="", encoding="utf-8")
+    dw = csv.DictWriter(df, ["accession", "form", "url", "pos", "kind", "fields", "tree", "regex", "tree_raw", "regex_raw", "tree_why"], extrasaction="ignore")
+    dw.writeheader()
     pf = open(ev / "prose_sentences.csv", "w", newline="", encoding="utf-8")
     pw = csv.DictWriter(pf, ["accession", "form", "file_date", "filer", "url", "pos", "near_heading_date", "period", "sentence"])
     pw.writeheader()
     with mp.Pool(a.workers, initializer=limit, maxtasksperchild=25) as pool, open(ev / "parsed_rows.csv", "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, head, extrasaction="ignore")
         w.writeheader()
-        for i, s in enumerate(pool.imap_unordered(scan, jobs, chunksize=1)):
+        for i, s in enumerate(pool.imap(scan, jobs, chunksize=1)):
             m = files[s["path"]]
             n["other_mentions"] += s["other"]
             n["errors"] += bool(s["error"])
             for r in s["rows"]:
                 n[r["method"] + (" problem" if r.get("problem") else "")] += 1
                 w.writerow({**r, "accession": m["accession"], "form": m["form"], "file_date": m["file_date"], "filer": m["filer"], "url": m["sec_url"]})
+            for x in s.get("reader_diff", []):
+                dw.writerow({**x, "accession": m["accession"], "form": m["form"], "url": m["sec_url"]})
+                n["tree vs regex: " + x["kind"]] += 1
             for x in s.get("prose", []):
                 pw.writerow({**x, "accession": m["accession"], "form": m["form"], "file_date": m["file_date"], "filer": m["filer"], "url": m["sec_url"]})
                 n["prose sentences"] += 1
             if i % 200 == 0:
                 print("scanned", i, "of", len(jobs), flush=True)
     pf.close()
+    df.close()
     print(json.dumps(dict(n)))
 
 

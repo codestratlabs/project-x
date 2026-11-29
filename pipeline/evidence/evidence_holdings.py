@@ -129,6 +129,13 @@ for x in R:
 SHARED = {k: v for k, v in SHARED.items() if len({c for _, c in v}) > 1}
 
 
+def own_first(h: dict) -> tuple:
+    """Among copies of one report filed the same day under several registrants: the copy filed by the fund's own registrant
+    first, then by link, so the choice does not depend on the order the files were read in."""
+    c = re.search(r"CIK 0*(\d+)", h["filer"] or "")
+    return (not (c and c[1] == (h.get("holder_cik") or "").lstrip("0")), h["sec_url"])
+
+
 def fid(h: dict) -> str:
     """One fund: its name key and its registrant's CIK ('T. Rowe Price Mid-Cap Growth Portfolio' of T. Rowe Price Equity
     Series and 'T. Rowe Price Mid Cap Growth Portfolio' of Brighthouse Funds Trust I are two funds)."""
@@ -347,7 +354,8 @@ for r in R:
     if k in seen:                                   # the same position in another filing (annual report and prospectus ...)
         o = seen[k]
         o["sources"] += 1
-        if r["file_date"] > o["filing_date"] or (r["tier"] < o["tier"]):
+        if (r["file_date"] > o["filing_date"] or (r["tier"] < o["tier"])
+                or (r["file_date"] == o["filing_date"] and r["tier"] == o["tier"] and own_first(row) < own_first(o))):
             keep = {"sources": o["sources"], "other_evidence_ids": (o["other_evidence_ids"] + " " + o["evidence_id"]).strip()}   # the row it replaces stays listed
             o.update(row, **keep)
         else:

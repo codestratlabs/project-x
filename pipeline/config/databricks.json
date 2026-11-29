@@ -338,7 +338,7 @@
    "MongoDB",
    "Palantir"
   ],
-  "name_regex": "data ?bricks",
+  "name_regex": "data ?bricks?",
   "ein": "462972184",
   "h1b_tax_suffix": "2184",
   "employee_company": "Databricks"

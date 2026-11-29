@@ -20,6 +20,7 @@ import csv
 import datetime as dt
 import html
 import re
+import os
 import sys
 from pathlib import Path
 
@@ -277,14 +278,20 @@ def asof_proof(f: Filing, e: dict, iso: str, pos: int) -> tuple:
             return "schedule heading (the same date as the iXBRL context of the tags)", seg
         return "iXBRL context of the tags", f.ix_instant(e["table"]) if iso in f.ix_instant(e["table"]) else ""
     if src.startswith("reporting period on the cover of the N-CSR"):
-        tag = re.search(r'<ix:nonNumeric[^>]*name="dei:DocumentPeriodEndDate"[^>]*>(.*?)</ix:nonNumeric>', f.t[:3000000], re.S)
-        if tag and find_date(clean(tag[1]), iso):
-            return "dei:DocumentPeriodEndDate tag of the filing", f'Document period end date: {clean(tag[1])}'
         z = f.visible(0, 600000)
         m = re.search(r"date\s+of\s+reporting\s+period\W{0,20}(.{0,200})", z, re.I)
         if m and find_date(m[0], iso):
             a, b = find_date(m[0], iso, near_end=False)     # the first date after the words, not a later repeat of it
             return "N-CSR cover", m[0][:b].strip()
+        seg = heading_date(f, iso, pos)
+        if seg:
+            return "schedule heading", seg
+        for tag in re.finditer(r'<ix:nonNumeric[^>]*name="dei:DocumentPeriodEndDate"[^>]*>(.*?)</ix:nonNumeric>', f.t[:3000000], re.S):
+            hdr = f.t.rfind("<ix:header", 0, tag.start())
+            if hdr >= 0 and f.t.find("</ix:header>", hdr, tag.start()) < 0:
+                continue                                   # inside the hidden iXBRL header: machine data, not on the page
+            if find_date(clean(tag[1]), iso):
+                return "dei:DocumentPeriodEndDate tag, printed on the page", f'Document period end date: {clean(tag[1])}'
         return "N-CSR cover", ""
     return "schedule heading", heading_date(f, iso, pos)
 
@@ -428,7 +435,10 @@ def prove(f: Filing, h: dict, e: dict, co: str = "databricks") -> dict:
         if meth == "table":
             ground = " | ".join(cells)
         else:                                           # the printed text from the name to the last number read, as it reads
-            ground = txt[:ms[max(used)].end() if used else 400][:600].strip()
+            if used:                                    # EC-37: the name, then each printed cell from the first number read to the last, as the page's table shows them
+                ground = (txt[:ms[min(used)].start()].strip() + " | " + " | ".join(c.strip() for c in cells[min(used):max(used) + 1]))[:600]
+            else:
+                ground = txt[:400][:600].strip()
     ps = per_share(h, co)
     if ps.startswith("FAIL"):
         why.append("value per share is far from the N-PORT price: " + ps[6:])
@@ -447,11 +457,24 @@ def main():
     H = list(csv.DictReader(open(ev / "holdings_from_evidence.csv", encoding="utf-8")))
     PATHS = {r["sec_url"]: px.DUMPS / m.name.replace("_manifest.csv", "") / r["file"] for m in px.DUMPS.glob(f"{co}*_manifest.csv")
              for r in csv.DictReader(open(m, encoding="utf-8"))}
+    # A batch (WP_ONLY_URLS=<file of filing urls>): only the holdings of those filings are proved again; every other
+    # holding keeps its row from the last written_proof.csv (proved again when it has none). Same for ixbrl_printed.csv.
+    only = os.environ.get("WP_ONLY_URLS")
+    want = {l.strip() for l in open(only) if l.strip()} if only else None
+    old = {r["evidence_id"]: r for r in csv.DictReader(open(ev / "written_proof.csv", encoding="utf-8"))} \
+        if want is not None and (ev / "written_proof.csv").exists() else {}
+    oldix = {r["evidence_id"]: r["printed_row"] for r in csv.DictReader(open(ev / "ixbrl_printed.csv", encoding="utf-8"))} \
+        if want is not None and (ev / "ixbrl_printed.csv").exists() else {}
     order = sorted(range(len(H)), key=lambda i: H[i]["sec_url"])
     res = [None] * len(H)
+    kept = 0
     cur, f = None, None
     for n, i in enumerate(order):
         h = H[i]
+        if want is not None and h["sec_url"] not in want and h["evidence_id"] in old:
+            res[i] = old[h["evidence_id"]]
+            kept += 1
+            continue
         e = E[h["evidence_id"]]
         if h["sec_url"] != cur:
             cur, f = h["sec_url"], Filing(PATHS[h["sec_url"]])
@@ -463,6 +486,29 @@ def main():
     w.writeheader(); w.writerows(res)
     import collections
     print(collections.Counter(r["match"][:3] for r in res))
+    if want is not None:
+        print("WP_ONLY_URLS:", len(want), "filings; proved again", len(H) - kept, "holdings, kept from the last run", kept)
+    # Every iXBRL evidence row (in Holdings or not): the table row as printed on the page that holds its tags, so the
+    # evidence sheet shows printed text, never tag names. Empty when the tagged numbers are not inside one printed row.
+    ixw = csv.writer(open(ev / "ixbrl_printed.csv", "w", newline="", encoding="utf-8"))
+    ixw.writerow(["evidence_id", "printed_row"])
+    ixn = collections.Counter()
+    cur, f = None, None
+    for e in sorted((e for e in E.values() if e["method"] == "iXBRL tag"), key=lambda e: e["url"]):
+        if want is not None and e["url"] not in want and e["evidence_id"] in oldix:
+            ixw.writerow([e["evidence_id"], oldix[e["evidence_id"]]])
+            ixn["printed row found" if oldix[e["evidence_id"]] else "no printed row"] += 1
+            continue
+        if e["url"] != cur:
+            cur, f = e["url"], Filing(PATHS[e["url"]])
+        ix = f.ix_values(e["table"])
+        fv = next((ix[x] for x in ("InvestmentOwnedAtFairValue", "InvestmentOwnedAtCost", "InvestmentOwnedBalancePrincipalAmount") if x in ix), None)
+        row = f.row_at(fv[4]) if fv else []
+        ok = row and all(v[1] in row or v[0] in " | ".join(row) for k, v in ix.items()
+                         if k in ("InvestmentOwnedAtFairValue", "InvestmentOwnedAtCost", "InvestmentOwnedBalancePrincipalAmount"))
+        ixw.writerow([e["evidence_id"], " | ".join(row) if ok else ""])
+        ixn["printed row found" if ok else "no printed row"] += 1
+    print("iXBRL evidence rows:", dict(ixn))
 
 
 if __name__ == "__main__":

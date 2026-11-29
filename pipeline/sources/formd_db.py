@@ -26,6 +26,7 @@ import base64
 import gzip
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -120,8 +121,11 @@ def fetch_via_ssm(cik: str) -> dict:
     )
     outer_b64 = base64.b64encode(f"echo {base64.b64encode(remote.encode()).decode()} | base64 -d | sudo bash".encode()).decode()
     params = json.dumps({"command": [f"bash -c \"echo {outer_b64} | base64 -d | bash\""]})
-    cmd = ["script", "-q", "/dev/null", aws, "ssm", "start-session", "--target", SSM_INSTANCE,
-           "--document-name", "AWS-StartNonInteractiveCommand", "--parameters", params]
+    ssm = [aws, "ssm", "start-session", "--target", SSM_INSTANCE, "--document-name", "AWS-StartNonInteractiveCommand", "--parameters", params]
+    if sys.platform.startswith("linux"):               # util-linux script: the command is one -c argument
+        cmd = ["script", "-q", "-c", shlex.join(ssm), "/dev/null"]
+    else:                                              # BSD / macOS script: script -q <file> <command ...>
+        cmd = ["script", "-q", "/dev/null", *ssm]
     r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     return _decode_blob(r.stdout + "\n" + r.stderr)
 
