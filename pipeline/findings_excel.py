@@ -11,6 +11,7 @@ import bisect
 import csv
 import html
 import json
+import os
 import re
 import sys
 import urllib.parse
@@ -91,6 +92,8 @@ def sheet(wb, title, cols, rows, side=()):
             if isinstance(v, str):
                 v = BAD.sub(" ", v)
             c = w.cell(j, i, v if v != "" else None)
+            if isinstance(v, str) and v.startswith("="):
+                c.data_type = "s"      # EC-36: printed text such as "=†πDatabricks, Inc." (Lincoln's footnote marks) is text, not a formula
             c.font = Font(name=FONT, size=9)
             c.alignment = Alignment(vertical="top", wrap_text=k in ("ground", "found"))
             if k in side:
@@ -121,7 +124,8 @@ for h in H:
                      cm=fmt(h["commitment_usd"]), cm_w=w_["commitment_w"], unit=w_["unit_w"], scale_chk=w_.get("scale_check", ""), asof=h["as_of_date"], asof_src=w_["asof_src"], asof_w=w_["asof_w"],
                      match=w_["match"], proof={"A N-PORT": "also equal to the fund's Form N-PORT filing", "A tag": "iXBRL tag", "A XML": "N-CEN XML"}.get(h["tier"], "printed table"),
                      ground=w_["ground"], form=h["form"], filer=re.sub(r"\s*\(CIK \d+\)", "", h["filer"]), filed=h["filing_date"], page=l_.get("page", ""),
-                     search=l_.get("search_text", ""), link=link(h["sec_url"], l_.get("search_text", ""), cell_prefix(w_["ground"], l_.get("prefix", ""), l_.get("search_text", "")))))
+                     search=l_.get("search_text", ""), link=(h["sec_url"] + "#:~:text=" + l_["directive"]) if l_.get("directive") and h["sec_url"].lower().endswith((".htm", ".html"))
+                     else link(h["sec_url"], l_.get("search_text", ""), cell_prefix(w_["ground"], l_.get("prefix", ""), l_.get("search_text", "")))))
 HC = [("#", "#", 5), ("holder", "Holder", 26), ("hsrc", "How the holder is named", 22), ("vehicle", "Vehicle", 16), ("ptype", "Type", 12), ("security", "Security", 10),
       ("sh", "Shares / principal (pipeline)", 13), ("sh_w", "Shares / principal as written in the filing", 15), ("cost", "Cost $ (pipeline)", 14), ("cost_w", "Cost as written in the filing", 14),
       ("fv", "Fair value $ (pipeline)", 14), ("fv_w", "Fair value as written in the filing", 14), ("cm", "Undrawn commitment $ (pipeline)", 13), ("cm_w", "Commitment as written", 12),
@@ -240,10 +244,15 @@ def tidy(x: str) -> str:
         x = x[:lt]
     return re.sub(r"\s+", " ", re.sub(r"<[^>]*>", " ", x)).strip()
 
+IXP = {x["evidence_id"]: x["printed_row"] for x in rd(ev / "ixbrl_printed.csv")} if (ev / "ixbrl_printed.csv").exists() else {}
+
+
 def readable(r: dict) -> str:
     """The evidence as filed, without markup: a table row or sentence as printed; iXBRL tags and N-CEN XML fields as
     'name = value', the value exactly as the filing gives it (iXBRL: with the tag's scale and sign applied)."""
     x = r["raw"]
+    if r["method"] == "iXBRL tag" and IXP.get(r["evidence_id"]):      # the table row printed on the page around the tags
+        return IXP[r["evidence_id"]]
     if r["method"] == "iXBRL tag" and x.lstrip().startswith("{"):
         try:
             d = json.loads(x)
@@ -282,9 +291,10 @@ WHY = lambda r: ("Verified: in Holdings" if r["evidence_id"] in held_ids else   
 allr = []
 for r in E.values():
     l_ = LOCALL.get(r["evidence_id"], {})
-    allr.append(dict(kind={"table": "table row", "iXBRL tag": "iXBRL tag", "N-CEN XML": "N-CEN XML", "pdf line": "PDF line", "text layout": "text block"}.get(r["method"], r["method"]),
+    allr.append(dict(kind={"table": "table row", "iXBRL tag": "iXBRL tag", "N-CEN XML": "N-CEN XML", "pdf line": "PDF line", "text layout": "table row (page layout, no HTML table)"}.get(r["method"], r["method"]),   # EC-31: a schedule drawn with positioned text is a table on the page
                      form=r["form"], filer=re.sub(r"\s*\(CIK \d+\)", "", r["filer"]), filed=r["file_date"], asof=r.get("report_date") or r["as_of"],
-                     text=readable(r), status=WHY(r), page=l_.get("page", ""), link=link(r["url"], l_.get("search_text", ""), cell_prefix(r["raw"], l_.get("prefix", ""), l_.get("search_text", ""))), acc=r["accession"]))
+                     text=readable(r), status=WHY(r), page=l_.get("page", ""), link=(r["url"] + "#:~:text=" + l_["directive"]) if l_.get("directive") and r["url"].lower().endswith((".htm", ".html"))
+                     else link(r["url"], l_.get("search_text", ""), cell_prefix(r["raw"], l_.get("prefix", ""), l_.get("search_text", ""))), acc=r["accession"]))
 # Mentions outside tables, read again by the filing's structure (evidence/prose_reader.py): the sentence that names the
 # company with its whole block, or a name / heading / cell that is not a sentence. Mentions inside hidden XBRL data are
 # not on any page and are counted on the About sheet, not listed.
@@ -297,14 +307,40 @@ KIND = {"sentence": ("sentence", "Sentence that names the company"), "pdf line":
         "hidden text": ("hidden text", "Names the company in text too small to read on the page (e.g. the text layer under a slide picture); a reader sees only the picture"),
         "pdf table line": ("PDF table line", "Held back: a line of a PDF table that names the company; its amounts are not read by rule, check by eye")}
 n_hidden = 0
+# PX_LAYER_LLM=1 (opt-in, evidence/layer_trim.py): for a "hidden text" mention, the passage a language model pointed at in
+# the text layer, used only when every check of layer_trim passed (a verbatim piece of the layer that holds the name).
+# Without the flag the workbook is the rule-only one.
+LAYER = {(r["url"], r["pos"]): r for r in rd(ev / "layer_trim.csv")} if os.environ.get("PX_LAYER_LLM") == "1" and (ev / "layer_trim.csv").exists() else {}
+n_layer, layer_seen = 0, set()
+LONGEST = {}                         # two mentions in one statement: the longest checked paragraph of the two is listed
+for r in LAYER.values():
+    if r["status"].startswith("ok") and len(r["paragraph"]) > len(LONGEST.get((r["accession"], r["statement"]), {}).get("paragraph", "")):
+        LONGEST[(r["accession"], r["statement"])] = r
 for p_ in prose:
     if p_["kind"] == "hidden":
         n_hidden += 1
         continue
     l_ = LOCALL.get(f"S{p_['accession']}:{p_['pos']}", {})
     kind, status = KIND[p_["kind"]]
+    lt = LAYER.get((p_["url"], p_["pos"]))
+    cap = (1000, 4000)
+    if p_["kind"] == "hidden text" and lt and lt["status"].startswith("ok"):
+        if (p_["accession"], lt["statement"]) in layer_seen:        # two mentions in one statement: listed once
+            continue
+        layer_seen.add((p_["accession"], lt["statement"]))
+        lt = LONGEST[(p_["accession"], lt["statement"])]
+        n_layer += 1
+        p_ = {**p_, "sentence": lt["statement"], "block": lt["paragraph"]}
+        cap = (32000, 32000)                                          # no length limit (an Excel cell holds 32,767)
+        status += ("; the language model confirmed it is the company (with the company profile) and picked the statement and whole paragraph "
+                   "from the text layer, pointing at words only; checked word for word against the filing"
+                   + (f"; page furniture / code left out: {lt['removed']}" if lt["removed"] else "")
+                   + (f"; {lt['status'][3:].strip(' ()')}" if lt["status"] != "ok" else ""))
+    elif p_["kind"] == "hidden text" and lt and "held back" in lt["status"]:     # the model says the text is not the company
+        status = (f"Held back: the language model (GPT-4.1, with the company profile) judged this is not {name}"
+                  f" (confidence {lt.get('company_confidence', '')}): {lt.get('company_reason', '')}")
     allr.append(dict(kind=kind, form=p_["form"], filer=re.sub(r"\s*\(CIK \d+\)", "", p_["filer"]), filed=p_["file_date"], asof=p_["near_heading_date"],
-                     text=p_["sentence"][:1000], status=f"Not the company: {LOOKF[p_['accession']]}" if p_["accession"] in LOOKF else status, para=p_["block"][:4000] if p_["kind"] in ("sentence", "hidden text") else "",
+                     text=p_["sentence"][:cap[0]], status=f"Not the company: {LOOKF[p_['accession']]}" if p_["accession"] in LOOKF else status, para=p_["block"][:cap[1]] if p_["kind"] in ("sentence", "hidden text") else "",
                      page=l_.get("page", ""), link=link(p_["url"], l_.get("search_text", "")), acc=p_["accession"]))
 allr.sort(key=lambda r: (r["filed"], r["acc"]))
 AC = [("#", "#", 6), ("kind", "Kind", 11), ("form", "Form", 8), ("filer", "Filed by", 28), ("filed", "Filing date", 11), ("asof", "As of", 11),
@@ -319,6 +355,10 @@ s["A1"] = f"{name}: findings and their ground truth"
 s["A1"].font = Font(name=FONT, size=16, bold=True)
 s["A2"] = ("Every value comes from fixed rules; no language model is used in this workbook, except the mention finder's look-alike check: "
            "All evidence rows marked 'Not the company' are in filings where the finder dropped every mention, by that check or by its name rule")
+if LAYER:
+    s["A2"] = s["A2"].value + (f". Also, in {n_layer} 'hidden text' rows (the text layer under a picture) the passage was picked by a language model, "
+                               "after checking with the company profile that the text is about the company; it only points at the first and last words, and the "
+                               "passage is a verbatim piece of the filing's text layer, checked by rule")
 s["A2"].font = Font(name=FONT, size=9)
 s["A4"] = "Each finding sits next to its ground truth: the exact table row, sentence or structured record it was taken from, with every value as written in the source."
 s["A4"].font = Font(name=FONT, size=10)

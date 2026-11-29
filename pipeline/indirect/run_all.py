@@ -5,7 +5,7 @@ not sent. Runs filings in parallel; a filing already done is skipped.
 
     python pipeline/indirect/run_all.py <company folder prefix> <out dir> [--parallel 4] [--only <file listing .meta.json paths>]
 """
-import glob, json, subprocess, sys
+import glob, json, os, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 co, out = sys.argv[1], Path(sys.argv[2])
@@ -28,7 +28,8 @@ def one(mf):
     if (out / f"{Path(m['document']).stem}_indirect_run.json").exists():
         return "skip"
     r = subprocess.run([sys.executable, str(Path(__file__).resolve().parent / "indirect_mentions.py"), str(pdf), "--mentions", mf.replace(".meta.json", ".csv"), "--filer", m["filer"],
-                        "--filer-implicit", "off", "--out-dir", str(out), "--workers", "4", "--rpm", "60"], capture_output=True, text=True, timeout=3600)
+                        "--filer-implicit", "off", "--out-dir", str(out), "--workers", os.environ.get("PX_INDIRECT_WORKERS", "4"),
+                        "--rpm", os.environ.get("PX_INDIRECT_RPM", "60")], capture_output=True, text=True, timeout=3600)
     log.write(f"== {m['form']} {m['accession']} rc={r.returncode}\n{r.stdout[-600:]}\n{r.stderr[-400:] if r.returncode else ''}\n")
     log.flush()
     return "ok" if r.returncode == 0 else "fail"

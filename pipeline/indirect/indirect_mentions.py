@@ -21,6 +21,7 @@ import argparse
 import collections
 import csv
 import json
+import os
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -123,6 +124,32 @@ VERIFY_SCHEMA = {
                            "reason": {"type": "string"}}}}},
     },
 }
+
+
+PROFILE_RULE = """
+
+COMPANY PROFILES (who the listed companies are, from the company list; for recognising them only):
+{profiles}
+A profile helps you recognise a listed company when the text describes it by its business, products or people, and
+tells you which organisation a name stands for. It is never by itself a reason to choose that company: the text must
+still show the antecedent, exactly as required above. A profile that does not fit the text (a different industry or
+line of business) means the name in the text is another organisation: answer NONE."""
+
+
+def load_profiles(path: str, scope) -> str:
+    """'<id> <name>: <description> (other names: ...; key people: ...)' for each listed company of this filing found in
+    the profile file (input/<co>_input.csv: id, canonical_name, aliases, description, key_people)."""
+    if not path:
+        return ""
+    rows = {r["id"]: r for r in csv.DictReader(open(path, encoding="utf-8"))}
+    out = []
+    for k, name in scope.names.items():
+        r = rows.get(k)
+        if r and (r.get("description") or "").strip():
+            extra = "; ".join(x for x in (f"other names: {r['aliases'].replace('|', ', ')}" if r.get("aliases") else "",
+                                          f"key people: {r['key_people']}" if r.get("key_people") else "") if x)
+            out.append(f"{scope.cid(k)} {r.get('canonical_name') or name}: {r['description'].strip()}" + (f" ({extra})" if extra else ""))
+    return "\n".join(out)
 
 
 def marked(text: str, start, word: str, before: int = 260, after: int = 120) -> str:
@@ -245,6 +272,8 @@ def main() -> int:
     ap.add_argument("--max-tokens", type=int, default=8000)
     ap.add_argument("--timeout", type=int, default=300)
     ap.add_argument("--keep-tables", action="store_true")
+    ap.add_argument("--profile", default=os.environ.get("PX_INDIRECT_PROFILE", ""),
+                    help="company profile csv (input/<co>_input.csv): adds a COMPANY PROFILES block to both prompts (opt-in)")
     ap.add_argument("--out-dir", default="", help="where to write the outputs (default: work/out/indirect)")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--tag", default="")
@@ -270,6 +299,12 @@ def main() -> int:
 
     limiter = c.RateLimiter(a.rpm)
     system = SYSTEM.format(filer=scope.filer_name, fid=fid)
+    profiles = load_profiles(a.profile, scope)
+    verify_system = VERIFY_SYSTEM
+    if profiles:                                       # opt-in: who the listed companies are, for both prompts
+        system += PROFILE_RULE.format(profiles=profiles)
+        verify_system = VERIFY_SYSTEM.replace("Databricks", "Acme") + PROFILE_RULE.replace("exactly as required above", "as the YES rules above require").format(profiles=profiles)
+    print(f"  company profiles in the prompt: {'yes' if profiles else 'no'}")
     started = time.strftime("%Y-%m-%d %H:%M:%S")
     t0 = time.monotonic()
 
@@ -321,7 +356,7 @@ def main() -> int:
             ctx = "\n\n".join(f"ITEM {n}: company = {r['company']}\n" + (s.context_lines(scope, pid, after=0, cut=900, tail=True)[0] + "\n" if pid - 1 in scope.by_id else "")
                               + marked(scope.by_id[pid].text, r["start"], r["trigger"], 600, 200) for n, (pid, r) in enumerate(part, 1))
             res = c.call_llm(ctx, a.verify_model, max_tokens=4000, timeout=a.timeout, limiter=limiter, label=f"check {k // 25 + 1}",
-                             system=VERIFY_SYSTEM, schema=VERIFY_SCHEMA)
+                             system=verify_system, schema=VERIFY_SCHEMA)
             results.append((res, [], True))
             try:
                 got = {x["n"]: x for x in json.loads(res.content).get("items", [])}
@@ -370,7 +405,7 @@ def main() -> int:
         "step": "indirect_mentions", "pdf": Path(a.pdf).name, "model": a.model, "run_started_at": started,
         "mentions_file": a.mentions, "filer": scope.filer_name, "listed_companies": len(scope.names),
         "window": a.window, "filer_implicit": a.filer_implicit, "min_confidence": a.min_confidence, "filer_rows": a.filer_rows,
-        "min_confidence_company": a.min_confidence_company, "second_check": "" if a.no_verify else a.verify_model,
+        "min_confidence_company": a.min_confidence_company, "second_check": "" if a.no_verify else a.verify_model, "profiles": profiles,
         "trigger_words": len(rows), "by_type": dict(by_type), "by_status": dict(st),
         "main_csv_rows": len(main_rows), "llm_paragraphs": len(units), "calls": len(chunks),
         "wall_seconds": round(wall, 1), **c.totals(calls),
