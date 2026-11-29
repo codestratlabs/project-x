@@ -414,6 +414,25 @@ for r in E.values():
 # company with its whole block, or a name / heading / cell that is not a sentence. Mentions inside hidden XBRL data are
 # not on any page and are counted on the About sheet, not listed.
 # A sentence is shown whole (Excel's cell limit is 32,767); other kinds are cut at 1,000 characters.
+PATHS = {r["sec_url"]: px.DUMPS / m.name.replace("_manifest.csv", "") / r["file"] for m in px.DUMPS.glob(f"{co}*_manifest.csv")
+         for r in csv.DictReader(open(m, encoding="utf-8"))}
+_blocks: dict = {}
+PNO_BLOCK = re.compile(r"</?(?:p|div|li|td|th|tr|table|h[1-6]|blockquote|center)\b[^>]*>|<br\s*/?>\s*<br\s*/?>", re.I)   # the count used by earlier workbooks
+
+
+def paragraph_no(url: str, pos) -> object:
+    """The paragraph number of character pos in the filing at url: block tags (p, div, li, td ...) closed before it, on the
+    same text the scan read; "" when the row has no position in an HTML / text file."""
+    p_ = PATHS.get(url)
+    if not str(pos).isdigit() or p_ is None or not p_.exists() or p_.suffix.lower() not in (".htm", ".html", ".txt"):
+        return ""
+    if url not in _blocks:
+        _blocks.clear()                                  # one filing at a time: prose rows come sorted by filing
+        t = re.sub(r"</?(?:table|tr|td|th)\b", lambda x: x[0].lower(), p_.read_text(encoding="utf-8", errors="ignore"), flags=re.I)
+        _blocks[url] = [b.end() for b in PNO_BLOCK.finditer(t)]
+    return bisect.bisect_right(_blocks[url], int(pos))
+
+
 prose = sorted(rd(ev / "prose_sentences.csv"), key=lambda r: (r["url"], int(r["pos"]) if r["pos"].isdigit() else 0))
 if prose and "kind" not in prose[0]:
     sys.exit(f"prose_sentences.csv has no kind column: run evidence/prose_reader.py {co} first")
@@ -460,12 +479,43 @@ for p_ in prose:
     allr.append(dict(kind=kind, form=p_["form"], filer=re.sub(r"\s*\(CIK \d+\)", "", p_["filer"]), filed=p_["file_date"], asof=p_.get("period_named") or p_.get("period", ""),   # the period its text names, else the filing's own period (never a table's heading date)
                      text=p_["sentence"][:cap or 32000] if cap or p_["kind"] in ("sentence", "list item") else (NOT_PRINTED if p_["kind"] == "pdf unreadable" else "") + p_["sentence"][:1000],
                      status=f"Not the company: {LOOKS[p_['accession']]}" if p_["accession"] in LOOKS else status,
-                     para=p_["block"][:cap or 4000] if p_["kind"] in ("sentence", "hidden text", "list item") else "",
+                     para=p_["block"][:cap or 4000] if p_["kind"] in ("sentence", "hidden text", "list item") else "", pno=paragraph_no(p_["url"], p_["pos"]),
                      page=l_.get("page", ""), link=best_link(p_["url"], l_, l_.get("search_text", "")), acc=p_["accession"]))
 allr.sort(key=lambda r: (r["filed"], r["acc"]))
 AC = [("#", "#", 6), ("kind", "Kind", 11), ("form", "Form", 8), ("filer", "Filed by", 28), ("filed", "Filing date", 11), ("asof", "As of", 11),
-      ("text", "Evidence (table row or sentence, as printed)", 80), ("para", "Whole paragraph (sentences only)", 90), ("status", "What happened to it", 44), ("page", "Page", 9), ("link", "Source (opens at the text)", 10)]
+      ("text", "Evidence (table row or sentence, as printed)", 80), ("para", "Whole paragraph (sentences only)", 90), ("pno", "Paragraph no.", 9), ("status", "What happened to it", 44), ("page", "Page", 9), ("link", "Source (opens at the text)", 10)]
 sheet(wb, "All evidence", AC, allr)
+
+# Indirect mentions: pronouns (it / its / they / the company ...) the model tied to the company, only where the paragraph
+# does not name the company itself (a paragraph that names it is already in All evidence from string match)
+IND = rd(px.OUT / co / "indirect_located.csv") if (px.OUT / co / "indirect_located.csv").exists() else []
+
+
+def ind_row(r):
+    who = (name.split(",")[0] if r["company_id"].startswith("C") else f"the filer ({r['filer']})" if r["company_id"].startswith("F")
+           else "none (no company / not this one)")
+    url = r["url"] if r["url"].lower().endswith((".htm", ".html")) else f"{r['url']}#page={r['page']}"
+    return dict(form=r["form"], filer=r["filer"], filed=r["filed"], word=r["trigger"], text=r["sentence"][:1000], answer=who,
+                conf=int(r["confidence"]) if str(r["confidence"]).isdigit() else r["confidence"], reason=r["reason"],
+                page=r["page"], search=r["search_text"], link=link(url, r["search_text"]), acc=r["accession"])
+
+
+IC = [("#", "#", 6), ("form", "Form", 8), ("filer", "Filed by", 28), ("filed", "Filing date", 11), ("word", "Word", 12),
+      ("text", "Sentence, as printed", 80), ("answer", "Refers to (model)", 22), ("conf", "Confidence", 10), ("reason", "Model's reason", 44),
+      ("page", "Page", 9), ("search", "Search text (Ctrl+F)", 34), ("link", "Source (opens at the word)", 10)]
+seen_i, ind, ind_dup = set(), [], 0
+IND.sort(key=lambda r: r.get("name_in_paragraph") == "yes")   # a place in a paragraph that does not name the company first
+for r in IND:
+    k = (r["accession"], r["search_text"], r["page"])            # same words on the same page = the same place in the filing
+    if r["company_id"].startswith("C") and r["status"] == "resolved" and k not in seen_i:
+        seen_i.add(k)
+        if r.get("name_in_paragraph") == "yes":                # the paragraph is already an All evidence row: not repeated here
+            ind_dup += 1
+            continue
+        ind.append(ind_row(r))
+ind.sort(key=lambda r: (r["filed"], r["acc"]))
+sheet(wb, "Indirect mentions", IC, ind)
+n_ind_sent = sum(1 for r in IND if r.get("decided_by") == "llm")
 
 # N-PORT holders: the fund's own reports (N-CSR, N-CSRS, ...) that EDGAR full-text search found for the name, i.e. the filings
 # by the same registrant CIK in the download list, and how many All evidence rows each gives for the company. An N-PORT
@@ -520,6 +570,11 @@ about = [("Holdings (filings)", "Fund filings (N-CSR, N-CSRS, N-2, 424B3, 10-Q, 
          ("All evidence", "Every filing that names the company", "Every mention found on a page: each table row, iXBRL tag, N-CEN field, sentence and name, and what happened to it",
           "Scan of every filing for the name; text read by the filing's structure (paragraph, cell, line of a converted PDF page)",
           f"Status column: verified, held back (with the reason), not a position, or not the company (a look-alike name). {n_hidden} mentions sit inside hidden XBRL data (not on any page) and are not listed"),]
+about.append(("Indirect mentions", "Filings that name the company", "Sentences where it / its / they / the company points back to the company, in a paragraph that does not name it",
+              "Rule picks pronouns within 2 paragraphs of a mention; the language model (GPT-4.1) decides who each one refers to, with the company profile; code checks the "
+              "antecedent is printed before the word; a second model (Claude Opus 5.5) must agree",
+              f"{n_ind_sent} pronouns decided; {len(ind) + ind_dup} refer to the company; {ind_dup} sit in a paragraph that names the company, which All evidence already has, "
+              "so they are not repeated here. Model's reason and confidence shown; the sentence and link let anyone check it"))
 for j, row in enumerate(about, 7):
     for i, v in enumerate(row[:4] + (f"=COUNTA('{row[0]}'!A:A)-1",) + row[4:], 1):
         c = s.cell(j, i, v)
@@ -538,7 +593,7 @@ for k, (a, b) in enumerate([("Side by side", "Every value the pipeline produced 
     s.cell(k, 2, b).font = Font(name=FONT, size=9)
 for col, wd in zip("ABCDEF", (22, 44, 40, 34, 8, 60)):
     s.column_dimensions[col].width = wd
-first = ["About", "All evidence"]
+first = ["About", "All evidence", "Indirect mentions"]
 wb._sheets = [wb[n] for n in first] + [x for x in wb._sheets if x.title not in first]
 wb.active = 0
 wb.calculation = CalcProperties(fullCalcOnLoad=True)
