@@ -15,6 +15,8 @@
   disambiguation pass of company_finder.py --llm-disambiguate gives it to the model with each mention, so a look-alike
   organisation ("... Community Outreach Corp", a hospital board) can be told apart from the company. Without it the
   model judges from the name and excerpt alone: the file is still written, with a warning.
+* Short names a filer defines for the company ("Arize AI, Inc. (“Arize”)"), learned by tools/download_filings.py into
+  <dumps>/<company>_short_names.csv, are added to the aliases when that file exists (run the download first to use them).
 """
 import argparse
 import csv
@@ -30,6 +32,12 @@ CONFIG = px.CONFIG
 COLUMNS = ["id", "canonical_name", "aliases", "description"]
 
 
+def learned(co: str) -> list:
+    """Short names the filers define for the company (tools/download_filings.py -> <dumps>/<co>_short_names.csv)."""
+    p = px.DUMPS / f"{co}_short_names.csv"
+    return [r["short_name"] for r in csv.DictReader(open(p, encoding="utf-8"))] if p.exists() else []
+
+
 def row(co: str, cfg: dict, legal: str = "") -> dict:
     company = cfg.get("company", {})
     short = re.sub(r"\s+", " ", str(cfg.get("name") or "")).strip()
@@ -37,7 +45,7 @@ def row(co: str, cfg: dict, legal: str = "") -> dict:
     if not name:
         sys.exit(f"{co}: the config has no \"name\"")
     seen, aliases = {name.lower()}, []
-    for a in [short, *company.get("aliases", [])]:
+    for a in [short, *company.get("aliases", []), *learned(co)]:
         a = re.sub(r"\s+", " ", str(a or "")).strip()
         if a and a.lower() not in seen:
             seen.add(a.lower())
