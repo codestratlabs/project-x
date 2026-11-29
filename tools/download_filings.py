@@ -6,7 +6,8 @@
     python tools/download_filings.py databricks --term "Databricks Inc" --skip-forms NPORT-P,NPORT-P/A --dumps DIR
 
 Terms come from pipeline/config/<co>.json ("name" and company.aliases), plus any --term. Search ignores punctuation and case,
-so "Heal, Inc." and "Heal Inc" are one query. N-PORT is skipped by default: nport.py reads it as structured XML.
+so "Heal, Inc." and "Heal Inc" are one query. N-PORT's XML is skipped by default (nport.py reads it as structured data);
+its HTML documents, such as the schedule of investments filed with it, are downloaded and read like any filing.
 Writes
     <dumps>/<co>/<form>/<accession>_<file>        one file per hit (the hit is a document: exhibits come as their own hit)
     <dumps>/<co>_manifest.csv                      file,form,file_date,accession,filer,sec_url,index_url,status
@@ -77,7 +78,7 @@ def main() -> None:
     ap.add_argument("--config", default="", help="default: pipeline/config/<company>.json")
     ap.add_argument("--term", action="append", default=[], help="extra search phrase (repeatable)")
     ap.add_argument("--only-terms", action="store_true", help="search only the --term phrases, not the config name and aliases")
-    ap.add_argument("--skip-forms", default="NPORT-P,NPORT-P/A", help="comma list of forms listed but not downloaded ('' = none)")
+    ap.add_argument("--skip-forms", default="NPORT-P,NPORT-P/A", help="comma list of forms whose XML is listed but not downloaded ('' = none)")
     ap.add_argument("--dumps", default=str(sec.px.DUMPS))
     ap.add_argument("--start", default="2001-01-01", help="first filing date searched (full-text search starts in 2001)")
     ap.add_argument("--list-only", action="store_true", help="write the hit list, download nothing")
@@ -116,8 +117,8 @@ def main() -> None:
         return
     rows, got = [], 0
     for x in order:
-        if x["form"].upper() in skip:
-            continue
+        if x["form"].upper() in skip and x["file"].lower().endswith(".xml"):
+            continue                                     # the form's structured XML (N-PORT: nport.py reads it); its HTML documents are read as filings
         acc, base = x["accession"], f"https://www.sec.gov/Archives/edgar/data/{int(x['cik'])}/{x['accession'].replace('-', '')}"
         rel = f"{x['form'].replace('/', '-')}/{acc}_{x['file']}"
         path, status = dest / rel, "ok"
@@ -135,7 +136,7 @@ def main() -> None:
                       rows, lambda r: r[0], merge, lambda r: (r[2], r[3], r[0].split("_", 1)[-1]))
     print(json.dumps({"terms": list(uniq.values()), "hits": len(hits), "in_manifest": n_man, "from_this_search": len(rows), "downloaded_now": got,
                       "ok": sum(r[-1] == "ok" for r in rows), "failed": sum(r[-1] != "ok" for r in rows),
-                      "skipped": sum(x["form"].upper() in skip for x in order), "skip_forms": sorted(skip)}))
+                      "skipped": sum(x["form"].upper() in skip and x["file"].lower().endswith(".xml") for x in order), "skip_forms": sorted(skip)}))
 
 
 if __name__ == "__main__":

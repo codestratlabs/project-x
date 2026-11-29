@@ -40,6 +40,24 @@ check("page break: second half", mention(PAGE, nth=1)["sentence"],
 check("page break: sentence before the break", mention(PAGE, nth=0)["sentence"],
       "Mr. Evans has served as the President of Lungpacer Medical Inc. since January 2014.")
 
+# 1b. A case name cut by a page break after "v." (Robinhood 10-Q, Sept 2024): the full stop of "v." ends no sentence
+VPAGE = ('<div><span>the CFTC is appealing the decision in </span><span style="font-style:italic">KalshiEx LLC v. </span></div>'
+         '<div style="text-align:center">73</div><hr style="page-break-after:always"><div><a href="#toc">Table of Contents</a></div>'
+         '<div><span style="font-style:italic">Commodity Futures Trading Commission</span>, and the CFTC may succeed.</div>')
+check("page break: after 'v.'", mention(VPAGE, "KalshiEx")["sentence"],
+      "the CFTC is appealing the decision in KalshiEx LLC v. Commodity Futures Trading Commission, and the CFTC may succeed.")
+
+# 1c. A PDF drawn as HTML, one box per printed line (SS&C earnings release, Oct 2026): a sentence over two lines is one
+# sentence; a bullet line stays its own item; a mark placed apart from its text ("◦", "Rolled") is apart
+LINE = lambda top, txt: f'<div style="line-height:11pt;position:absolute;top:{top}pt;width:612pt"><font style="left:117pt;position:absolute">{txt}</font></div>'
+LINES = "".join([LINE(10 + i, "filler line.") for i in range(20)]) + LINE(340, "requirements. Surveillance signed 9 new clients, including 2 cross-sells and strategic") \
+    + LINE(354, "wins with Kalshi and Kraken, while also achieving 51 upsells. AxiomSL added 1 new") + LINE(368, "client.") \
+    + '<div style="position:absolute;top:400pt;width:612pt"><font style="left:198pt;position:absolute">&#9702;</font><font style="left:216pt;position:absolute">Rolled out markets powered by Kalshi.</font></div>'
+LINES = LINES.replace("Surveillance signed 9 new", 'Surveillance signe</font><font style="left:290pt;position:absolute">d 9 n</font><font style="left:300pt;position:absolute">ew')
+check("line boxes: sentence over two lines, words split over pieces", mention(LINES, "Kalshi")["sentence"],
+      "Surveillance signed 9 new clients, including 2 cross-sells and strategic wins with Kalshi and Kraken, while also achieving 51 upsells.")
+check("line boxes: a bullet line stays its own item", mention(LINES, "Kalshi", nth=1)["sentence"], "◦Rolled out markets powered by Kalshi.")
+
 # 2. No join when the text before the break ends a sentence, or the next page starts a new one with a heading
 ENDED = ('<p>Lungpacer paid the note in full.</p><p>12</p><hr><p>Table of Contents</p><p>Risk Factors</p>'
          '<p>We may need more capital to grow Lungpacer sales in the coming years.</p>')
@@ -88,6 +106,11 @@ check("table: long holdings description with amounts is data", E.prose_cell(HOLD
 NOTE = [(0, 0, "(a) Lungpacer Medical Inc. is a private company. The fund acquired its shares in a private placement and may not sell "
               "them without registration under the Securities Act or an exemption from it; the shares are valued by the adviser in good faith.")]
 check("table: footnote paragraph in a table is prose", E.prose_cell(NOTE, "lungpacer"), True)
+
+# an inline tag adds no space ("Jr.</B>, our" reads "Jr., our"); a block tag does
+check("clean: inline tag before a comma", P.clean("<B><I>Donald E. Stalter Jr.</I></B>, our CFO"), "Donald E. Stalter Jr., our CFO")
+check("clean: name split over two spans", P.clean("<span>Kal</span><span>shi</span> Inc"), "Kalshi Inc")
+check("clean: block tags are spaces", P.clean("<p>One</p><p>Two</p>").strip(), "One Two")
 
 print("failures:", len(FAILS))
 assert not FAILS

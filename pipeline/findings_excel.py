@@ -11,6 +11,7 @@ import bisect
 import csv
 import html
 import json
+import collections
 import os
 import re
 import sys
@@ -26,7 +27,9 @@ from openpyxl.worksheet.hyperlink import Hyperlink
 csv.field_size_limit(10**9)
 co, name, dest = sys.argv[1], sys.argv[2], Path(sys.argv[3])
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # pipeline/: paths.py
+sys.path.insert(0, str(Path(__file__).resolve().parent / "evidence"))
 import paths as px  # noqa: E402
+import prose_reader as PR  # noqa: E402  unreadable(): a PDF's machine-read text that is not words
 
 ev = px.OUT / co / "evidence"
 rd = lambda p: list(csv.DictReader(open(p, encoding="utf-8"))) if p.exists() else []   # noqa: E731
@@ -35,8 +38,20 @@ LOC = {r["id"]: r for r in rd(ev / "locator.csv")}
 H = rd(ev / "holdings_from_evidence.csv")
 NP = rd(px.DUMPS / f"{co}_nport" / "nport_holdings.csv")
 FD = rd(px.OUT / co / "formd_offerings.csv")
+FD_ALL = rd(px.OUT / co / "formd_filings.csv")   # every filing (records.py); the earlier versions of each offering
 DOL = rd(px.INPUTS / co / "data" / "plan_participants.csv")   # the 401(k) plan only (records.py); dol_form5500.csv holds every plan
 LOOKF = {r["accession"]: r["why"] for r in rd(ev / "lookalike_filings.csv")}   # filings where company-finder dropped every mention (evidence_build)
+
+
+def lookalike_text(why: str, printed: list) -> str:
+    """The look-alike reason as shown: its example name ("e.g. Horizon3 Investment Management LLP") only when the filing prints
+    that phrase as one piece of text, i.e. inside one of the rows this sheet lists for the filing. company-finder can read two
+    lines of a PDF as one ("Caribbean, Bermuda" + "Horizon3" -> "Bermuda Horizon3"); such an example is left out."""
+    m = re.search(r" \(e\.g\. (.+)\)$", why)
+    norm = lambda x: " ".join(str(x).split()).lower()          # noqa: E731
+    if m and not any(norm(m[1]) in norm(t) for t in printed):
+        return why[:m.start()]
+    return why
 FONT, NAVY = "Arial", "1F3A5F"
 BLUE, GREEN = "EAF1FB", "EAF6EC"
 BAD = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\ud800-\udfff￾￿]")
@@ -54,6 +69,29 @@ def link(url: str, text: str, prefix: str = "") -> str:
     clean = lambda x: re.sub(r"\s+([,.;:)%])", r"\1", re.sub(r"\(\s+", "(", " ".join(x.split())))   # as the browser shows it   # noqa: E731
     text, prefix = clean(text), clean(prefix)
     return url + "#:~:text=" + (enc(prefix) + "-," if prefix else "") + enc(text)
+
+
+def row_link(url: str, loc: dict, text: str, prefix: str = "") -> str:
+    """A row's link as the locator checked it against the filing (evidence/fragments.py): "keep" (or an older locator
+    file) is the link as before; "text" searches a longer text printed only on this row; "range" searches start,end (a text
+    printed once just above the row, then the row's own text); "plain" opens the filing without a search."""
+    mode = loc.get("link_mode") or "keep"
+    if mode == "keep" or not url.lower().endswith((".htm", ".html")):
+        return link(url, text, prefix)
+    if mode == "plain":
+        return url
+    clean = lambda x: re.sub(r"\s+([,.;:)%])", r"\1", re.sub(r"\(\s+", "(", " ".join(x.split())))   # as link() does   # noqa: E731
+    return url + "#:~:text=" + enc(clean(loc["link_start"])) + ("," + enc(clean(loc["link_end"])) if loc.get("link_end") else "")
+
+
+def best_link(url: str, loc: dict, text: str, prefix: str = "") -> str:
+    """The row's link: the locator's browser-rule directive (evidence/textlink.py, EC-36/EC-38) when it lands on the row,
+    else the fragments.py link (row_link). An older locator file (directive + link_check, no directive_check) keeps its
+    directive as before."""
+    if loc.get("directive") and url.lower().endswith((".htm", ".html")) and (
+            loc.get("directive_check") == "lands on the row" or ("directive_check" not in loc and loc.get("link_check"))):
+        return url + "#:~:text=" + loc["directive"]
+    return row_link(url, loc, text, prefix)
 
 
 def cell_prefix(raw: str, prefix: str, text: str) -> str:
@@ -95,7 +133,7 @@ def sheet(wb, title, cols, rows, side=()):
             if isinstance(v, str) and v.startswith("="):
                 c.data_type = "s"      # EC-36: printed text such as "=†πDatabricks, Inc." (Lincoln's footnote marks) is text, not a formula
             c.font = Font(name=FONT, size=9)
-            c.alignment = Alignment(vertical="top", wrap_text=k in ("ground", "found"))
+            c.alignment = Alignment(vertical="top", wrap_text=k in ("ground", "found", "earlier"))
             if k in side:
                 c.fill = PatternFill("solid", fgColor=BLUE if side[k] == "p" else GREEN)
             if k == "link" and v:
@@ -124,8 +162,7 @@ for h in H:
                      cm=fmt(h["commitment_usd"]), cm_w=w_["commitment_w"], unit=w_["unit_w"], scale_chk=w_.get("scale_check", ""), asof=h["as_of_date"], asof_src=w_["asof_src"], asof_w=w_["asof_w"],
                      match=w_["match"], proof={"A N-PORT": "also equal to the fund's Form N-PORT filing", "A tag": "iXBRL tag", "A XML": "N-CEN XML"}.get(h["tier"], "printed table"),
                      ground=w_["ground"], form=h["form"], filer=re.sub(r"\s*\(CIK \d+\)", "", h["filer"]), filed=h["filing_date"], page=l_.get("page", ""),
-                     search=l_.get("search_text", ""), link=(h["sec_url"] + "#:~:text=" + l_["directive"]) if l_.get("directive") and h["sec_url"].lower().endswith((".htm", ".html"))
-                     else link(h["sec_url"], l_.get("search_text", ""), cell_prefix(w_["ground"], l_.get("prefix", ""), l_.get("search_text", "")))))
+                     search=l_.get("search_text", ""), link=best_link(h["sec_url"], l_, l_.get("search_text", ""), cell_prefix(w_["ground"], l_.get("prefix", ""), l_.get("search_text", "")))))
 HC = [("#", "#", 5), ("holder", "Holder", 26), ("hsrc", "How the holder is named", 22), ("vehicle", "Vehicle", 16), ("ptype", "Type", 12), ("security", "Security", 10),
       ("sh", "Shares / principal (pipeline)", 13), ("sh_w", "Shares / principal as written in the filing", 15), ("cost", "Cost $ (pipeline)", 14), ("cost_w", "Cost as written in the filing", 14),
       ("fv", "Fair value $ (pipeline)", 14), ("fv_w", "Fair value as written in the filing", 14), ("cm", "Undrawn commitment $ (pipeline)", 13), ("cm_w", "Commitment as written", 12),
@@ -195,28 +232,50 @@ for r in sorted(NP, key=lambda x: (x["report_date"], x["fund_house"], x["series"
         uw, vw, pw, lw = "", "", "", ""
         match = "Not checked: the filing's N-PORT XML is not on disk; the pipeline values come from the team N-PORT database"
     house = r["fund_house"] if r["fund_house"] and r["fund_house"] != "(unmapped)" else r["registrant"]
-    npr.append(dict(rd=r["report_date"], house=house, fund=r["series"] or r["registrant"], sec=f"{r['title']} ({r['asset_cat']}, {r['unit']})",
+    npr.append(dict(cik=(r.get("cik") or "").lstrip("0"), rd=r["report_date"], house=house, fund=r["series"] or r["registrant"], sec=f"{r['title']} ({r['asset_cat']}, {r['unit']})",
                     units=exact(str(u)) if u else "", units_w=uw, val=exact(r["value_usd"], True) if r["value_usd"] else "", val_w=vw,
                     pct=pw, lvl=lw, ground=f"Filing: Form {r['form']} {r['accession']}", match=match, link=r["sec_url"]))
 NC = [("#", "#", 5), ("rd", "Report date", 11), ("house", "Fund house (team database label, not in the filing)", 16), ("fund", "Fund", 28), ("sec", "Security as filed", 30), ("units", "Units (pipeline)", 12),
       ("units_w", "Units as filed", 16), ("val", "Value $ (pipeline)", 14), ("val_w", "Value as filed", 16), ("pct", "% of fund (as filed)", 8), ("lvl", "Fair-value level (as filed)", 8),
-      ("match", "Match", 26), ("link", "EDGAR filing", 10)]
+      ("match", "Match", 26), ("link", "EDGAR filing", 10), ("own", "This fund's own reports that name the company (filled below)", 60)]
 sheet(wb, "N-PORT holdings", NC, npr, {"units": "p", "units_w": "g", "val": "p", "val_w": "g"})
 
-# Form D offerings (structured records)
+# Form D offerings (structured records): one row per offering, its latest filing; the earlier filings of the same offering
+# (an amendment restates the whole offering) are listed in their own column with their own values, as filed
+EARLIER: dict = {}
+for f in FD_ALL:
+    if f.get("latest_of_offering") == "no":
+        EARLIER.setdefault(f["offering_key"], []).append(f)
+
+
+def earlier(r) -> str:
+    if not FD_ALL:
+        return "Not recorded: run sources/records.py again"
+    key = r.get("offering_key") or r.get("file_num") or r.get("previous_accession_number") or r["accession_number"]
+    xs = sorted(EARLIER.get(key, []), key=lambda f: (f["filing_date"], f["accession_number"]))
+    if not xs:
+        return "None: this is the offering's only filing"
+    return f"{len(xs)} earlier filing(s) of this offering (file no. {r.get('file_num') or '-'}), replaced by this one:\n" + "\n".join(
+        f"{f['submission_type']} filed {f['filing_date']}, accession {f['accession_number']}: first sale {f['sale_date']}, offered ${fmt(f['total_offering_amount'])}, "
+        f"sold ${fmt(f['total_amount_sold'])}, investors {exact(f['total_investors'])}" for f in xs)
+
+
+# the EDGAR folder of a filing is under the company's own CIK; the first part of the accession number is the CIK of whoever
+# submitted the filing, a filing agent for some (Kalshi's 2025-26 Form Ds: agent 1231919), and a folder under it does not exist
+CO_CIK = str(json.load(open(px.config_path(co), encoding="utf-8"))["company"]["cik"]).lstrip("0")
 fdr = []
 for r in FD:
     acc = r["accession_number"]
-    cik = acc.split("-")[0].lstrip("0")
+    cik = CO_CIK
     fdr.append(dict(filed=r["filing_date"], form=r["submission_type"], acc=acc, first=r["sale_date"], first_w=f"{r['sale_date']} (SALE_DATE)",
                     off=fmt(r["total_offering_amount"]), off_w=f"{fmt(r['total_offering_amount'])} (TOTALOFFERINGAMOUNT)" if r["total_offering_amount"] else "",
                     sold=fmt(r["total_amount_sold"]), sold_w=f"{fmt(r['total_amount_sold'])} (TOTALAMOUNTSOLD)" if r["total_amount_sold"] else "",
                     inv=exact(r["total_investors"]), inv_w=f"{exact(r['total_investors'])} (TOTALNUMBERALREADYINVESTED)" if r["total_investors"] else "",
-                    match="Yes: every value is the same as in the Form D record", ground=f"SEC Form D data set, accession {acc}",
-                    link=f"https://www.sec.gov/Archives/edgar/data/{cik}/{acc.replace('-', '')}/"))
+                    match="Yes: every value is the same as in the Form D record", ground=f"SEC Form D data set, accession {acc}", earlier=earlier(r),
+                    link=f"https://www.sec.gov/Archives/edgar/data/{cik}/{acc.replace('-', '')}/{acc}-index.htm"))
 DC = [("#", "#", 5), ("filed", "Filed", 11), ("form", "Form", 7), ("acc", "Accession", 22), ("first", "First sale (pipeline)", 12), ("first_w", "First sale as filed", 24),
       ("off", "Offered $ (pipeline)", 15), ("off_w", "Offered as filed", 30), ("sold", "Sold $ (pipeline)", 15), ("sold_w", "Sold as filed", 26), ("inv", "Investors (pipeline)", 10),
-      ("inv_w", "Investors as filed", 30), ("match", "Match", 26), ("link", "EDGAR filing", 10)]
+      ("inv_w", "Investors as filed", 30), ("match", "Match", 26), ("earlier", "Earlier versions of this offering (replaced by this filing)", 70), ("link", "EDGAR filing", 10)]
 sheet(wb, "Form D offerings", DC, fdr, {"first": "p", "first_w": "g", "off": "p", "off_w": "g", "sold": "p", "sold_w": "g", "inv": "p", "inv_w": "g"})
 
 # DOL 401(k) (structured records)
@@ -224,12 +283,14 @@ FIELDS = {"5500": ("TOT_ACT_PARTCP_BOY_CNT", "TOT_ACTIVE_PARTCP_CNT"), "5500-SF"
 if DOL and "form" not in DOL[0]:                       # written by an older records.py: 5500 and 5500-SF rows cannot be told apart
     print("DOL 401(k): plan_participants.csv has no 'form' column (an older records.py wrote it); DOL field names left out: run sources/records.py again", flush=True)
 FIELD = lambda r, i: FIELDS[r["form"]][i] if r.get("form") in FIELDS else "DOL field not recorded: run sources/records.py again"   # noqa: E731
-dol = [dict(year=r["plan_year"], plan=r["plan_number"], boy=r["active_boy"], boy_w=f"{r['active_boy']} ({FIELD(r, 0)})",
+EIN = lambda e: f"{e[:2]}-{e[2:]}" if len(e) == 9 and e.isdigit() else e   # noqa: E731
+dol = [dict(year=r["plan_year"], plan=r["plan_number"], sponsor=f"{r['sponsor']} (EIN {EIN(r['sponsor_ein'])})" if r.get("sponsor") else "",
+            form=r.get("form", ""), ack=r.get("ack_id", ""), boy=r["active_boy"], boy_w=f"{r['active_boy']} ({FIELD(r, 0)})",
             act=r["active_eoy"], act_w=f"{r['active_eoy']} ({FIELD(r, 1)})",
             match="Yes: every number is the same as in the DOL field" if r.get("form") in FIELDS else "Not shown: run sources/records.py again",
             link="https://www.dol.gov/agencies/ebsa/about-ebsa/our-activities/public-disclosure/foia/form-5500-datasets") for r in DOL]
-OC = [("#", "#", 5), ("year", "Plan year", 9), ("plan", "Plan number", 9), ("boy", "Active participants, start (pipeline)", 14), ("boy_w", "As filed (DOL field)", 30),
-      ("act", "Active participants (pipeline)", 14), ("act_w", "As filed (DOL field)", 30), ("match", "Match", 26), ("link", "DOL data set", 10)]
+OC = [("#", "#", 5), ("year", "Plan year", 9), ("sponsor", "Plan sponsor as filed", 30), ("plan", "Plan number", 9), ("form", "Form", 8), ("boy", "Active participants, start (pipeline)", 14), ("boy_w", "As filed (DOL field)", 30),
+      ("act", "Active participants (pipeline)", 14), ("act_w", "As filed (DOL field)", 30), ("match", "Match", 26), ("ack", "DOL filing ID (ACK_ID)", 34), ("link", "DOL data set", 10)]
 sheet(wb, "DOL 401(k)", OC, dol, {"boy": "p", "boy_w": "g", "act": "p", "act_w": "g"})
 
 # All evidence: every mention of the company the scan found, and what happened to it
@@ -267,7 +328,46 @@ def readable(r: dict) -> str:
                 out.append(f"{name} = {val.strip()}")
             out += [f"{name} {a} = {b}" for a, b in re.findall(r'(\w+)="([^"]*)"', attrs)]
         return "N-CEN XML fields: " + " | ".join(out)
+    if r["method"] == "table":
+        return table_text(tidy(x))
     return tidy(x)
+
+
+BULLET = re.compile(r"[●•▪◦·○■□►➢✓*\-–—]")
+
+
+def table_text(x: str) -> str:
+    """A table row as a reader sees it. Filings often print a sign in its own cell: "(2,524" | ")" , "13" | "%", "$" | "1,000".
+    Those pieces are put back on their number; every value and every other cell stays as printed."""
+    out = []
+    for c in (c.strip() for c in x.split("|")):
+        if out and re.fullmatch(r"[)%]{1,2}", c):          # a closing bracket or percent sign on its own
+            out[-1] += c
+        elif out and re.fullmatch(r"\(?\$|\$?\(", out[-1]):   # a dollar sign or opening bracket on its own
+            out[-1] += c
+        else:
+            out.append(c)
+    out = [re.sub(r"([($])\s+(?=[\d$(])", r"\1", c) for c in out]  # "( 2,524" -> "(2,524", "$ 1,000" -> "$1,000"
+    return " | ".join(out)
+
+
+def printed_date(r: dict) -> str:
+    """A row with no date of its own that is not a position: the one "as of" date printed for its whole table (in the
+    table's header or the heading / lead-in right above it), as YYYY-MM-DD like the other table dates. A position keeps
+    the date the pipeline checked it with, even when that is none (it is then held back for review)."""
+    import datetime as dt
+    if r.get("tier") != "not a position" or not r.get("printed_as_of"):
+        return ""
+    try:
+        return dt.datetime.strptime(r["printed_as_of"], "%B %d, %Y").date().isoformat()
+    except ValueError:
+        return ""
+
+
+def list_item(r: dict) -> bool:
+    """A bullet laid out as a one-row table: a bullet mark and the item's text, nothing else."""
+    cells = [c.strip() for c in tidy(r["raw"]).split("|") if c.strip()]
+    return r["method"] == "table" and len(cells) == 2 and bool(BULLET.fullmatch(cells[0])) and not re.search(r"(?<![A-Za-z])\d", cells[1])   # "Horizon3" is a name, "1,000" an amount
 
 
 held_ids = {h["evidence_id"] for h in H}
@@ -277,35 +377,53 @@ same_filing_ids = {x for x in repeat_ids if x in E and E[x]["accession"] == _acc
 failed = {x["evidence_id"]: x["fail"] for x in rd(ev / "validation_fail.csv")}
 conflict_ids = {x["evidence_id"] for x in rd(ev / "holdings_conflicts.csv")}
 subtotal = {x["evidence_id"]: x.get("why", "") for x in rd(ev / "holdings_subtotals.csv")}   # left out of Holdings by evidence_holdings
+PRINTED: dict = collections.defaultdict(list)       # accession -> the text of each row listed for it (look-alike examples are checked against it)
+for _r in E.values():
+    PRINTED[_r["accession"]].append(readable(_r))
+for _p in rd(ev / "prose_sentences.csv"):
+    if _p.get("kind") != "hidden":
+        PRINTED[_p["accession"]].append(_p["sentence"])
+LOOKS = {a: lookalike_text(w, PRINTED.get(a, [])) for a, w in LOOKF.items()}
 WHY = lambda r: ("Verified: in Holdings" if r["evidence_id"] in held_ids else   # noqa: E731
                  "Verified: same position as one in Holdings, printed a second time in the same filing (e.g. its restricted-securities note)" if r["evidence_id"] in same_filing_ids else
                  "Verified: same row as one in Holdings, printed again in another filing" if r["evidence_id"] in repeat_ids else
                  "Held back: " + r["why"] if r["tier"] == "C review" else
-                 "Not the company: " + LOOKF[r["accession"]] if r["tier"] == "not a position" and r.get("accession") in LOOKF else
+                 "Not the company: " + LOOKS[r["accession"]] if r["tier"] == "not a position" and r.get("accession") in LOOKS else
                  "Not a position: " + re.sub(r"^not a position:\s*", "", r["why"] or r.get("problem", "")) if r["tier"] == "not a position" else
                  "Held back: failed a check (" + failed[r["evidence_id"]] + ")" if r["evidence_id"] in failed else
                  "Held back: another filing gives this position a different number" if r["evidence_id"] in conflict_ids else
                  "Not a position: " + (subtotal[r["evidence_id"]] or "issuer subtotal") if r["evidence_id"] in subtotal else
                  "Not a position: no amount in the row" if not any(r.get(k) for k in ("qty", "cost", "value", "commitment")) else
                  "Not in Holdings: no rule placed this row (check by eye)")
+# A PDF line whose machine-read text is not words (prose_reader.unreadable: a scanned page's text layer read a stamp or seal
+# as symbols), a table line here or a "pdf unreadable" prose row below, keeps that text but labelled: the column promises
+# the words as printed
+SCAN = "scanned page: the PDF's machine-read text is unreadable; the printed words differ"
+NOT_PRINTED = f"NOT AS PRINTED ({SCAN}): "
 allr = []
 for r in E.values():
     l_ = LOCALL.get(r["evidence_id"], {})
-    allr.append(dict(kind={"table": "table row", "iXBRL tag": "iXBRL tag", "N-CEN XML": "N-CEN XML", "pdf line": "PDF line", "text layout": "table row (page layout, no HTML table)"}.get(r["method"], r["method"]),   # EC-31: a schedule drawn with positioned text is a table on the page
-                     form=r["form"], filer=re.sub(r"\s*\(CIK \d+\)", "", r["filer"]), filed=r["file_date"], asof=r.get("report_date") or r["as_of"],
-                     text=readable(r), status=WHY(r), page=l_.get("page", ""), link=(r["url"] + "#:~:text=" + l_["directive"]) if l_.get("directive") and r["url"].lower().endswith((".htm", ".html"))
-                     else link(r["url"], l_.get("search_text", ""), cell_prefix(r["raw"], l_.get("prefix", ""), l_.get("search_text", ""))), acc=r["accession"]))
+    li = list_item(r)
+    garbled = r["method"] == "pdf line" and PR.unreadable(readable(r))
+    allr.append(dict(kind="list item" if li else "PDF line, unreadable" if garbled else {"table": "table row", "iXBRL tag": "iXBRL tag", "N-CEN XML": "N-CEN XML", "pdf line": "PDF line",
+                                                                                        "text layout": "table row (page layout, no HTML table)"}.get(r["method"], r["method"]),   # EC-31: a schedule drawn with positioned text is a table on the page
+                     form=r["form"], filer=re.sub(r"\s*\(CIK \d+\)", "", r["filer"]), filed=r["file_date"], asof=r.get("report_date") or r["as_of"] or printed_date(r),
+                     text=readable(r).replace(" | ", " ", 1) if li else NOT_PRINTED + readable(r) if garbled else readable(r), status=WHY(r), page=l_.get("page", ""),
+                     link=best_link(r["url"], l_, l_.get("search_text", ""), cell_prefix(r["raw"], l_.get("prefix", ""), l_.get("search_text", ""))), acc=r["accession"]))
 # Mentions outside tables, read again by the filing's structure (evidence/prose_reader.py): the sentence that names the
 # company with its whole block, or a name / heading / cell that is not a sentence. Mentions inside hidden XBRL data are
 # not on any page and are counted on the About sheet, not listed.
+# A sentence is shown whole (Excel's cell limit is 32,767); other kinds are cut at 1,000 characters.
 prose = sorted(rd(ev / "prose_sentences.csv"), key=lambda r: (r["url"], int(r["pos"]) if r["pos"].isdigit() else 0))
 if prose and "kind" not in prose[0]:
     sys.exit(f"prose_sentences.csv has no kind column: run evidence/prose_reader.py {co} first")
 KIND = {"sentence": ("sentence", "Sentence that names the company"), "pdf line": ("PDF text", "Text of a PDF filing that names the company"),
         "heading or label": ("name or heading", "Names the company; not a sentence and no amount next to it"),
         "table cell": ("table cell", "Names the company in a table cell with no amount"),
+        "list item": ("list item", "Names the company in a line of a list (not a full sentence)"),
         "hidden text": ("hidden text", "Names the company in text too small to read on the page (e.g. the text layer under a slide picture); a reader sees only the picture"),
-        "pdf table line": ("PDF table line", "Held back: a line of a PDF table that names the company; its amounts are not read by rule, check by eye")}
+        "pdf table line": ("PDF table line", "Held back: a line of a PDF table that names the company; its amounts are not read by rule, check by eye"),
+        "pdf unreadable": ("PDF text, unreadable", f"Held back: {SCAN}; read the page itself")}
 n_hidden = 0
 # PX_LAYER_LLM=1 (opt-in, evidence/layer_trim.py): for a "hidden text" mention, the passage a language model pointed at in
 # the text layer, used only when every check of layer_trim passed (a verbatim piece of the layer that holds the name).
@@ -323,7 +441,7 @@ for p_ in prose:
     l_ = LOCALL.get(f"S{p_['accession']}:{p_['pos']}", {})
     kind, status = KIND[p_["kind"]]
     lt = LAYER.get((p_["url"], p_["pos"]))
-    cap = (1000, 4000)
+    cap = None
     if p_["kind"] == "hidden text" and lt and lt["status"].startswith("ok"):
         if (p_["accession"], lt["statement"]) in layer_seen:        # two mentions in one statement: listed once
             continue
@@ -331,7 +449,7 @@ for p_ in prose:
         lt = LONGEST[(p_["accession"], lt["statement"])]
         n_layer += 1
         p_ = {**p_, "sentence": lt["statement"], "block": lt["paragraph"]}
-        cap = (32000, 32000)                                          # no length limit (an Excel cell holds 32,767)
+        cap = 32000                                                   # no length limit (an Excel cell holds 32,767)
         status += ("; the language model confirmed it is the company (with the company profile) and picked the statement and whole paragraph "
                    "from the text layer, pointing at words only; checked word for word against the filing"
                    + (f"; page furniture / code left out: {lt['removed']}" if lt["removed"] else "")
@@ -339,13 +457,40 @@ for p_ in prose:
     elif p_["kind"] == "hidden text" and lt and "held back" in lt["status"]:     # the model says the text is not the company
         status = (f"Held back: the language model (GPT-4.1, with the company profile) judged this is not {name}"
                   f" (confidence {lt.get('company_confidence', '')}): {lt.get('company_reason', '')}")
-    allr.append(dict(kind=kind, form=p_["form"], filer=re.sub(r"\s*\(CIK \d+\)", "", p_["filer"]), filed=p_["file_date"], asof=p_["near_heading_date"],
-                     text=p_["sentence"][:cap[0]], status=f"Not the company: {LOOKF[p_['accession']]}" if p_["accession"] in LOOKF else status, para=p_["block"][:cap[1]] if p_["kind"] in ("sentence", "hidden text") else "",
-                     page=l_.get("page", ""), link=link(p_["url"], l_.get("search_text", "")), acc=p_["accession"]))
+    allr.append(dict(kind=kind, form=p_["form"], filer=re.sub(r"\s*\(CIK \d+\)", "", p_["filer"]), filed=p_["file_date"], asof=p_.get("period_named") or p_.get("period", ""),   # the period its text names, else the filing's own period (never a table's heading date)
+                     text=p_["sentence"][:cap or 32000] if cap or p_["kind"] in ("sentence", "list item") else (NOT_PRINTED if p_["kind"] == "pdf unreadable" else "") + p_["sentence"][:1000],
+                     status=f"Not the company: {LOOKS[p_['accession']]}" if p_["accession"] in LOOKS else status,
+                     para=p_["block"][:cap or 4000] if p_["kind"] in ("sentence", "hidden text", "list item") else "",
+                     page=l_.get("page", ""), link=best_link(p_["url"], l_, l_.get("search_text", "")), acc=p_["accession"]))
 allr.sort(key=lambda r: (r["filed"], r["acc"]))
 AC = [("#", "#", 6), ("kind", "Kind", 11), ("form", "Form", 8), ("filer", "Filed by", 28), ("filed", "Filing date", 11), ("asof", "As of", 11),
       ("text", "Evidence (table row or sentence, as printed)", 80), ("para", "Whole paragraph (sentences only)", 90), ("status", "What happened to it", 44), ("page", "Page", 9), ("link", "Source (opens at the text)", 10)]
 sheet(wb, "All evidence", AC, allr)
+
+# N-PORT holders: the fund's own reports (N-CSR, N-CSRS, ...) that EDGAR full-text search found for the name, i.e. the filings
+# by the same registrant CIK in the download list, and how many All evidence rows each gives for the company. An N-PORT
+# holder with none is flagged: the holding is then shown by N-PORT alone, with no report of the fund that was read.
+MAN = rd(px.DUMPS / f"{co}_manifest.csv")
+by_cik = collections.defaultdict(list)
+for m_ in MAN:
+    c_ = re.search(r"\(CIK (\d+)\)", m_["filer"])
+    if c_ and not m_["form"].startswith("NPORT"):
+        by_cik[c_[1].lstrip("0")].append(m_)
+rows_of = collections.Counter(r["acc"] for r in allr if not r["status"].startswith("Not the company"))
+NPW = wb["N-PORT holdings"]
+col = [h for _, h, _ in NC].index("This fund's own reports that name the company (filled below)") + 1
+NPW.cell(1, col).value = "This fund's own reports that name the company (EDGAR full-text search, same registrant CIK)"
+n_none = 0
+for j, r in enumerate(npr, 2):
+    rep = sorted({(m_["file_date"], m_["form"], m_["accession"]) for m_ in by_cik.get(r["cik"], [])}, reverse=True)
+    if rep:
+        v = "; ".join(f"{f} filed {d}, {a}: " + (f"{rows_of[a]} row(s) in All evidence" if rows_of[a] else "no company row in All evidence") for d, f, a in rep)
+    else:
+        n_none += 1
+        v = "NONE FOUND: EDGAR full-text search lists no other filing of this fund that names the company; the holding rests on N-PORT alone"
+    NPW.cell(j, col, v).font = Font(name=FONT, size=9)
+    NPW.cell(j, col).alignment = Alignment(vertical="top", wrap_text=True)
+print(f"N-PORT holders with none of their own reports found: {n_none} of {len(npr)} rows", flush=True)
 
 # About
 s = wb.active
@@ -370,7 +515,7 @@ for i, h in enumerate(head, 1):
 about = [("Holdings (filings)", "Fund filings (N-CSR, N-CSRS, N-2, 424B3, 10-Q, 10-K): schedules of investments", "Shares or principal, cost, fair value, undrawn commitment of each fund's position",
           "Rules: printed column header, unit and date; iXBRL tags; on converted PDF pages, the column label printed above each number", "Every number written in the table row; unit and date printed; two independent readings of the row agree; loan sums and N-PORT price consistent; equal to Form N-PORT where the fund files it"),
          ("N-PORT holdings", "SEC Form N-PORT (monthly fund holdings)", "Funds holding the company, units, value", "Structured record, no model", "Each value compared with the filing record, field by field"),
-         ("Form D offerings", "SEC Form D data set (the company's own notices)", "Date of first sale, amount offered and sold, investors", "Structured record, no model", "Each value compared with the filing record, field by field"),
+         ("Form D offerings", "SEC Form D data set (the company's own notices)", "Date of first sale, amount offered and sold, investors: one row per offering (its latest filing); the earlier filings of the same offering, which an amendment replaces, are listed with their own values in the 'Earlier versions' column", "Structured record, no model", "Each value compared with the filing record, field by field"),
          ("DOL 401(k)", "Department of Labor Form 5500 (or 5500-SF for a small plan): the company's 401(k) plan", "Plan participants (U.S. staff minimum)", "Structured record, no model", "Each number compared with the original DOL field"),
          ("All evidence", "Every filing that names the company", "Every mention found on a page: each table row, iXBRL tag, N-CEN field, sentence and name, and what happened to it",
           "Scan of every filing for the name; text read by the filing's structure (paragraph, cell, line of a converted PDF page)",

@@ -5,6 +5,7 @@
                        evidence steps use it to check a holding's per-share value)
   DOL Form 5500        work/inputs/<co>/data/dol_form5500.csv          plan participants (+ plan_participants.csv, dol_5500_sch_h.csv)
   Form D offerings     work/out/<co>/formd_offerings.csv               the company's own Form D notices, latest filing per offering
+                       work/out/<co>/formd_filings.csv                 every Form D filing (the earlier versions of each offering too)
 
     python pipeline/sources/records.py <company> --cik <10-digit CIK> [--formd-db FILE] [--employee-dir DIR]
 
@@ -80,28 +81,34 @@ def form5500(emp: Path, cfg: dict, out: Path) -> dict:
     rd = lambda n: [r for r in csv.DictReader(open(emp / n, encoding="utf-8", newline="")) if r.get("company") == co]      # noqa: E731
     f = rd("form5500_rows.csv")
     latest: dict = {}
-    for r in f:
-        k = (r["FORM_PLAN_YEAR_BEGIN_DATE"][:4], r["SPONS_DFE_PN"])
+    for r in f:      # per sponsor: a company can have plans under two EINs (Kalshi Inc and Kalshi Trading LLC), each with its own plan 001
+        k = (r["FORM_PLAN_YEAR_BEGIN_DATE"][:4], r["SPONS_DFE_PN"], r.get("SPONS_DFE_EIN", ""))
         latest[k] = r if k not in latest or r["ACK_ID"] > latest[k]["ACK_ID"] else latest[k]
     n1 = write(out, "dol_form5500.csv", ["FORM_PLAN_YEAR_BEGIN_DATE", "SPONS_DFE_PN", "TOT_ACT_PARTCP_BOY_CNT", "TOT_ACTIVE_PARTCP_CNT", "PLAN_NAME", "ACK_ID"],
                [[r["FORM_PLAN_YEAR_BEGIN_DATE"], r["SPONS_DFE_PN"], r["TOT_ACT_PARTCP_BOY_CNT"], r["TOT_ACTIVE_PARTCP_CNT"], r.get("PLAN_NAME", ""), r.get("ACK_ID", "")]
                 for k, r in sorted(latest.items())])
     # the 401(k) plan only (config k401_plan; a company's other plans, e.g. 501 health and welfare, are not its 401(k)), one row per plan
-    # year: the full Form 5500 when the plan filed one, else the short form 5500-SF that small plans file; the latest filing of the year
+    # year and sponsor EIN: the full Form 5500 when the plan filed one, else the short form 5500-SF that small plans file; the
+    # latest filing of the year. The sponsor as filed (name, EIN) and the filing's ACK_ID are kept to look the filing up.
     pp = {}
     for k, r in latest.items():
         if r["SPONS_DFE_PN"] == cfg["k401_plan"] and k[0].isdigit():       # a row with no plan year cannot be placed in a year
-            pp[int(k[0])] = [k[0], cfg["k401_plan"], r["TOT_ACT_PARTCP_BOY_CNT"], r["TOT_ACTIVE_PARTCP_CNT"], "5500"]
+            pp[(int(k[0]), k[2])] = [k[0], cfg["k401_plan"], r["TOT_ACT_PARTCP_BOY_CNT"], r["TOT_ACTIVE_PARTCP_CNT"], "5500",
+                                     r.get("SPONSOR_DFE_NAME", ""), k[2], r.get("ACK_ID", "")]
     sf: dict = {}
     for r in (rd("form5500sf_rows.csv") if (emp / "form5500sf_rows.csv").exists() else []):
         y = int(r["SF_PLAN_YEAR_BEGIN_DATE"][:4]) if (r.get("SF_PLAN_YEAR_BEGIN_DATE") or "")[:4].isdigit() else None
-        if y and r.get("SF_PLAN_NUM", r.get("SF_PN")) == cfg["k401_plan"] and (y not in sf or r.get("ACK_ID", "") > sf[y].get("ACK_ID", "")):
-            sf[y] = r
-    for y, r in sf.items():
-        if y not in pp:
-            pp[y] = [str(y), cfg["k401_plan"], r.get("SF_TOT_ACT_PARTCP_BOY_CNT", ""), r.get("SF_TOT_ACT_PARTCP_EOY_CNT", ""), "5500-SF"]
-    n2 = write(out, "plan_participants.csv", ["plan_year", "plan_number", "active_boy", "active_eoy", "form"], [pp[y] for y in sorted(pp)])
-    w_ = [r for r in csv.DictReader(open(emp.parent / "data" / "welfare_plans_by_year.csv", encoding="utf-8", newline="")) if r["company"] == co]
+        k = (y, r.get("SF_SPONS_EIN", ""))
+        if y and r.get("SF_PLAN_NUM", r.get("SF_PN")) == cfg["k401_plan"] and (k not in sf or r.get("ACK_ID", "") > sf[k].get("ACK_ID", "")):
+            sf[k] = r
+    for k, r in sf.items():
+        if k not in pp:
+            pp[k] = [str(k[0]), cfg["k401_plan"], r.get("SF_TOT_ACT_PARTCP_BOY_CNT", ""), r.get("SF_TOT_ACT_PARTCP_EOY_CNT", ""), "5500-SF",
+                     r.get("SF_SPONSOR_NAME", ""), k[1], r.get("ACK_ID", "")]
+    n2 = write(out, "plan_participants.csv", ["plan_year", "plan_number", "active_boy", "active_eoy", "form", "sponsor", "sponsor_ein", "ack_id"],
+               [pp[k] for k in sorted(pp)])
+    wf = emp.parent / "data" / "welfare_plans_by_year.csv"     # optional: without it the DOL step stopped here, before Schedule H
+    w_ = [r for r in csv.DictReader(open(wf, encoding="utf-8", newline="")) if r["company"] == co] if wf.exists() else []
     write(out, "welfare_plans.csv", ["plan_year", "plan_number", "plan_kind", "active_participants_eoy"], [[r["plan_year"], r["plan_number"], r["plan_kind"], r["active_participants_eoy"]] for r in w_])
     h = [r for r in rd("schedule_h_rows.csv") if r.get("SCH_H_PN") == cfg["k401_plan"]]
     last: dict = {}
@@ -132,11 +139,17 @@ def formd_offerings(db_path: Path, cik: str, out_csv: Path) -> dict:
     offerings: dict = {}
     for f in filings:
         key = f["file_num"] or f["previous_accession_number"] or f["accession_number"]
+        f["offering_key"] = key                    # the filings of one offering share it: an amendment restates the whole offering
         offerings[key] = f
     offs = sorted(offerings.values(), key=lambda f: (as_date(f["sale_date"]) or as_date(f["filing_date"])))
     out_csv.parent.mkdir(parents=True, exist_ok=True)
     write_csv(out_csv, offs, list(offs[0].keys()) if offs else [])
-    return {out_csv.name: len(offs)}
+    kept = {f["accession_number"] for f in offs}
+    for f in filings:                              # every filing, so the workbook can show the earlier versions of each offering
+        f["latest_of_offering"] = "yes" if f["accession_number"] in kept else "no"
+    all_csv = out_csv.with_name("formd_filings.csv")
+    write_csv(all_csv, filings, list(filings[0].keys()) if filings else [])
+    return {out_csv.name: len(offs), all_csv.name: len(filings)}
 
 
 def main() -> int:

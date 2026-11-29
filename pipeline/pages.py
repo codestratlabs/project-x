@@ -15,7 +15,8 @@ def txt(x: str) -> str:
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", x)).replace("\xa0", " ")).strip()
 
 
-FOOT = re.compile(r"(?:^|\s)(?:page\s+)?[-–—]?\s*((?:[A-Z]{1,2}\s?-\s?)?\d{1,4})\s*[-–—]?\s*$", re.I)
+# the letter prefix ("F-12", "A - 3") is capitals only: case-blind it read "consisting of -116-" as page "of-116"
+FOOT = re.compile(r"(?:^|\s)(?:page\s+)?[-–—]?\s*((?-i:[A-Z]{1,2}\s?-\s?)?\d{1,4})\s*[-–—]?\s*$", re.I)
 ROMAN = r"(?=[ivx])x{0,3}(?:ix|iv|v?i{0,3})"                     # front-matter page numbers, lower case: i, ii, iv, x ...
 ROMAN_END = re.compile(rf"(?:^|[.;:!?)|]\s*)({ROMAN})$")          # "... Proxy Statement | ii", "... the end. iv"
 NUM_FIRST = re.compile(rf"(?:^|\s)(\d{{1,4}}|{ROMAN})\s*\|\s*[A-Z][^|]{{3,100}}$")   # "8 | Notice of Annual Meeting ..."

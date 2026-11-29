@@ -35,8 +35,9 @@ FONT_SIZE = re.compile(r"font-size\s*:\s*(\d*\.?\d+)\s*(pt|px|em|rem|%)?", re.I)
 PAGE_BREAK = re.compile(r"<hr\b[^>]*>|<[a-z][^>]*(?:page-break-(?:before|after)|break-(?:before|after))\s*:\s*(?:always|page)[^>]*>", re.I)
 FURNITURE = re.compile(r"(?:page\s+)?(?:[A-Z]{1,2}\s?-\s?)?\d{1,4}(?:\s+of\s+\d{1,4})?|[ivxlcdm]{1,7}|table\s+of\s+contents|index\s+to\s+(?:consolidated\s+)?financial\s+statements"
                        r"|back\s+to\s+(?:top|contents|table\s+of\s+contents)|return\s+to\s+(?:top|table\s+of\s+contents)|\(?continued\)?|", re.I)
+LINE_BOX = re.compile(r"<div\b[^>]*\bstyle\s*=\s*[\"'][^\"']*position\s*:\s*absolute\s*;\s*top\s*:", re.I)   # one printed line of a PDF drawn as HTML
 TERMINAL = re.compile(r"[.!?:][\"”’')\]]*$")
-CONNECTOR = re.compile(r"(?:[,;(\-–—]|\b(?:the|a|an|of|and|or|to|in|for|by|with|on|at|from|as|its|our|their|his|her|that|which|who|is|was|were|be|been|has|have|had|Mr\.|Mrs\.|Ms\.|Dr\.))$", re.I)
+CONNECTOR = re.compile(r"(?:[,;(\-–—]|\b(?:the|a|an|of|and|or|to|in|for|by|with|on|at|from|as|its|our|their|his|her|that|which|who|is|was|were|be|been|has|have|had|Mr\.|Mrs\.|Ms\.|Dr\.|v\.|vs\.))$", re.I)
 WORD = re.compile(r"[A-Za-z][A-Za-z’'-]*")
 # a footnote at the foot of a page: its block opens with a superscript marker (<sup>4</sup>) before any text
 FOOTNOTE = re.compile(r"\s*(?:<(?!/?(?:p|div)\b)[^>]*>\s*)*<sup\b[^>]*>\s*(?:<[^>]*>\s*)*[\w*†‡§]{1,3}\s*(?:<[^>]*>\s*)*</sup>", re.I)
@@ -44,7 +45,81 @@ FOOTNOTE = re.compile(r"\s*(?:<(?!/?(?:p|div)\b)[^>]*>\s*)*<sup\b[^>]*>\s*(?:<[^
 DIV_GAP = re.compile(r"(?:\s|&nbsp;|&#160;|</?(?:div|p)\b[^>]*>)*", re.I)
 
 
+MONTH = r"(?:January|February|March|April|May|June|July|August|September|October|November|December)"
+QUARTER = re.compile(r"\bQ([1-4])\s+((?:19|20)\d{2})\b")
+ENDED = re.compile(r"\b(?:(?:three|six|nine|twelve)\s+months|(?:fiscal\s+)?years?|quarters?)\s+ended\s+(" + MONTH + r")\s+(\d{1,2}),\s*((?:19|20)\d{2})"
+                   r"(?:\s*(?:,|and)\s*((?:19|20)\d{2}))?", re.I)
+
+
+def to_date(s: str):
+    import datetime as dt
+    for f in ("%B %d, %Y", "%Y-%m-%d"):
+        try:
+            return dt.datetime.strptime(" ".join((s or "").split()), f).date()
+        except ValueError:
+            pass
+    return None
+
+
+def named_periods(s: str, per) -> set:
+    """The period end dates a text names. "Q1 2024" is dated only when its quarter ends in the filing's period month
+    (Q1 = March, ... Q4 = December), as the same quarter of another year; any other quarter, and a second year
+    ("three months ended March 31, 2024 and 2023"), adds None: a period this rule cannot date."""
+    import datetime as dt
+    out = set()
+    for q, y in QUARTER.findall(s):
+        try:
+            out.add(per.replace(year=int(y)) if per.month == 3 * int(q) else None)
+        except ValueError:                                      # February 29 in a year without one
+            out.add(None)
+    for mo, d, y, y2 in ENDED.findall(s):
+        out.add(dt.datetime.strptime(f"{mo.title()} {d} {y}", "%B %d %Y").date())
+        if y2:
+            out.add(None)
+    return out
+
+
+def listed(seen: set, raw_seen: set, url: str, raw: str, kind: str, place: int, sentence: str) -> bool:
+    """Does this mention get its own row? A sentence: once per paragraph (place = where its paragraph starts), so the same
+    words printed again in another paragraph (a 10-Q reprinting last year's text) are listed again, and the name twice in
+    one sentence is listed once. Every other kind (hidden data, a heading, a cell, a list line): once per text in a filing
+    (raw = the scan's text of the mention), as the scan has always listed them. raw_seen and seen are updated here."""
+    first = (url, raw) not in raw_seen
+    raw_seen.add((url, raw))
+    if kind != "sentence" and not first:
+        return False
+    k = (url, place, kind, sentence)
+    if kind != "hidden" and k in seen:
+        return False
+    seen.add(k)
+    return True
+
+
+TINY_AFTER = 250                                                # words a 'hidden text' row shows after its name (Doc.mention)
+
+
+def tiny_repeat(shown: dict, url: str, x: dict, t: str, pos: int, end: int) -> bool:
+    """A 'hidden text' row (text too small to read) shows the words around its name, up to TINY_AFTER characters after it. A
+    second name in the same small text that falls inside the words the row before already shows ("Arize AI, Inc. (the
+    'Arize Acquisition')") is the same place: no row of its own. shown: (url, start of the small text) -> position of the
+    last name listed there; updated here when the row is listed."""
+    if x.get("kind") != "hidden text" or not x.get("span"):
+        return False
+    k = (url, x["span"][0])
+    last = shown.get(k)
+    if last is not None and last <= pos and len(clean(t[last:end]).lstrip()) <= TINY_AFTER:
+        return True
+    shown[k] = pos
+    return False
+
+
+# Inline tags add no space on the page: "<B>Donald E. Stalter Jr.</B>, our" reads "Jr., our", never "Jr. , our".
+# Every other tag (p, div, td, br, li ...) ends a line or a cell, so it stands for a space.
+INLINE = re.compile(r"</?(?:b|i|u|s|em|strong|font|span|a|sup|sub|small|big|strike|ins|del|mark|abbr|ix:[a-z]+)\b[^>]*>", re.I)
+
+
 def clean(s: str) -> str:
+    s = INLINE.sub("", s)          # also pieces placed on their own: a PDF drawn as HTML splits words over them ("signe" "d 9 n" "ew")
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]*>", " ", s)).replace("\xa0", " ").replace("​", "").replace("‌", ""))
 
 
@@ -101,7 +176,8 @@ class Doc:
             if k < 0 or k > len(self.bstart):
                 return None
             a, b, txt = self._seg(k)
-            if txt and not FURNITURE.fullmatch(txt) and re.sub(r"\d+", "#", txt.lower()) not in furn and not self.hidden(a + (b - a) // 2):
+            ch = re.search(r"(?:^|>)\s*([^<\s])", self.t[a:b])          # a printed character: the middle of the block can sit inside a tag
+            if txt and not FURNITURE.fullmatch(txt) and re.sub(r"\d+", "#", txt.lower()) not in furn and not self.hidden(a + ch.start(1) if ch else a):
                 return a, b, txt
             k += step
         return None
@@ -113,6 +189,16 @@ class Doc:
         first does not end a sentence and the second carries it on (it starts in lower case, or the first ends with a
         comma or a word like 'the', 'of', 'to', 'Mr.')."""
         self.join_prev, self.join_next = {}, {}
+        if len(LINE_BOX.findall(self.t)) >= 20:                 # a PDF drawn as HTML: every printed line is its own box
+            prev = None
+            for k in range(len(self.bstart) + 1):
+                a, b, txt = self._seg(k)
+                if not txt:
+                    continue
+                if prev and (txt[:1].islower() or CONNECTOR.search(prev[2])) and not TERMINAL.search(prev[2]) and not txt[:1] in "•●▪◦":
+                    self.join_prev[a] = (prev[0], prev[1])
+                    self.join_next[prev[1]] = (a, b)
+                prev = (a, b, txt)
         marks = [bisect.bisect_left(self.bstart, m.start()) for m in PAGE_BREAK.finditer(self.t)]
         if not marks:
             return
@@ -135,7 +221,8 @@ class Doc:
                     break
             if not p_:
                 continue
-            if TERMINAL.search(p_[2]) or not (n_[2][:1].islower() or CONNECTOR.search(p_[2])):
+            # "Mr." or "KalshiEx LLC v." at the foot of a page ends in a full stop but not a sentence
+            if (TERMINAL.search(p_[2]) and not CONNECTOR.search(p_[2])) or not (n_[2][:1].islower() or CONNECTOR.search(p_[2])):
                 continue
             self.join_prev[n_[0]] = (p_[0], p_[1])
             self.join_next[p_[1]] = (n_[0], n_[1])
@@ -183,13 +270,68 @@ class Doc:
         j = bisect.bisect_left(self.bstart, pos)
         b = self.bstart[j] if j < len(self.bstart) else len(self.t)
         before, after = clean(self.t[a:pos]).lstrip(), clean(self.t[pos:b]).rstrip()
-        if a in self.join_prev:
-            pa, pb = self.join_prev[a]
-            before = clean(self.t[pa:pb]).strip() + " " + before
-        if b in self.join_next:
-            na, nb = self.join_next[b]
-            after = after + " " + clean(self.t[na:nb]).strip()
+        for _ in range(40):                                     # a sentence over several lines or pages: follow the joins
+            if a not in self.join_prev:
+                break
+            a, pb = self.join_prev[a]
+            before = clean(self.t[a:pb]).strip() + " " + before
+        for _ in range(40):
+            if b not in self.join_next:
+                break
+            na, b = self.join_next[b]
+            after = after + " " + clean(self.t[na:b]).strip()
         return before, after
+
+    def after_bullet(self, pos: int) -> bool:
+        """The text just before the name's block is only a bullet or dash mark, alone in its own element."""
+        i = bisect.bisect_right(self.bend, pos)
+        a = self.bend[i - 1] if i else 0
+        s = re.sub(r"(?:\s*<[^>]*>)+\s*$", "", self.t[max(0, a - 600):a])     # the tags between the mark and the block
+        gt = s.rfind(">")
+        return gt >= 0 and bool(re.fullmatch(r"[●•▪◦·○■□►➢\-–—]", html.unescape(s[gt + 1:]).replace("\xa0", " ").strip()))
+
+    def named_period(self, pos: int, sent: str, period: str) -> str:
+        """The period a sentence is about, when the filing's own words say so: the sentence, the part of its paragraph
+        before it, or one of the two paragraphs just above it (a heading ends the search; the nearest text that names a
+        period decides) names exactly one period ("Q1 2024", "three months ended March 31, 2024"), earlier than the
+        filing's period and at most two years before it. A 10-Q prints last year's paragraphs again next to this year's
+        ("...profitable in Q1 2024 ..."); their sentences belong to last year's period. "" otherwise: the filing's own
+        period applies (none named, two named, or a quarter that cannot be dated against this filing)."""
+        per = to_date(period)
+        if not per or not sent:
+            return ""
+        before, after = self.block(pos)
+        full = before + after
+        k = full.find(sent[:60])
+        texts = [sent, full[:k] if k > 0 else ""]
+        i, n = bisect.bisect_right(self.bend, pos) - 1, 0
+        while i > 0 and n < 2:
+            a, b, txt = self._seg(i)
+            i -= 1
+            if not txt or self.hidden(a + (b - a) // 2) or FURNITURE.fullmatch(txt):
+                continue
+            if not is_sentence(txt):
+                break                                           # a heading: the section starts here
+            texts.append(txt)
+            n += 1
+        for s in texts:
+            ds = named_periods(s, per)
+            if ds:
+                d = ds.pop() if len(ds) == 1 else None
+                if d and d < per and (per - d).days <= 800:
+                    return d.isoformat() if re.fullmatch(r"\d{4}-\d{2}-\d{2}", period.strip()) else f"{d:%B} {d.day}, {d.year}"
+                return ""
+        return ""
+
+    def para_start(self, pos: int) -> int:
+        """Where the paragraph that holds pos starts: its block, or, for the second half of a sentence joined across a page
+        break, the block of its first half (so the name in both halves is still one sentence)."""
+        a = self.block_start(pos)
+        for _ in range(40):
+            if a not in self.join_prev:
+                break
+            a = self.join_prev[a][0]
+        return a
 
     def block_start(self, pos: int) -> int:
         """Where the text block that holds pos starts (a text layer too small to read: where that element starts)."""
@@ -226,18 +368,20 @@ class Doc:
             alt = re.search(r"\b(?:alt|title)\s*=\s*[\"']([^\"']+)[\"']", img[0], re.I) if img else None
             size = FONT_SIZE.search(re.search(r"<[^>]*>", self.t[a:b])[0]) if re.search(r"<[^>]*>", self.t[a:b]) else None
             where = f"under the picture “{alt[1]}”" if alt else "on the page"
-            return {"kind": "hidden text", "sentence": words,
+            return {"kind": "hidden text", "sentence": words, "span": (a, b),
                     "block": f"Text printed {where} in a font too small to read ({size[1] + (size[2] or '') if size else 'tiny'}); a reader sees only the picture. Words around the name: {words}"}
         before, after = self.block(pos)
         name = clean(self.t[pos:end])
         full, i = before + after, len(before)                  # the whole block, so a sentence end right before the name is seen
         sent = S.sentence_at(full, i, i + (len(name) if after.startswith(name) else 0))
         kind = "sentence" if is_sentence(sent) else "table cell" if self.in_cell(pos) else "heading or label"
+        if kind == "sentence" and sent.strip() == full.strip() and len(sent) < 200 and self.after_bullet(pos):
+            kind = "list item"                                  # "–" in its own box, the line in the next (a list drawn as boxes)
         if len(full) > 4000:                                    # a very long block: the 4,000 characters around the name
             blk = ("…" if i > 2000 else "") + full[max(0, i - 2000):i + 2000] + ("…" if i + 2000 < len(full) else "")
         else:
             blk = full
-        return {"kind": kind, "sentence": sent[:1500], "block": blk.strip()}
+        return {"kind": kind, "sentence": sent[:32000], "block": blk.strip()}     # a sentence whole (Excel's cell limit is 32,767)
 
 
 def merged(spans: list) -> tuple:
@@ -273,6 +417,52 @@ def is_sentence(s: str) -> bool:
     return lower >= 0.4 * len(words) or (lower >= 3 and bool(re.search(r"[.!?][\"”’)]?$", s.strip())))
 
 
+# The machine-read text layer of a scanned page reads a stamp, seal or signature as symbol salad: "r '~'{;I;// 1&Hni ~
+# COMHIHk>ttlJU191CS .._.....JO. ?Ol .. o arize on" for "Notarized online" (Bryan Garnier X-17A-5, 2023). A token (text
+# between spaces) is noise when, with its quotes, brackets and end punctuation off, it holds a symbol where printed words never do.
+NOISE = re.compile(r"[{}|]"                                   # a brace or a bar
+                   r"|(?<=[^\W\d_])[~<>;?!•](?=[^\W\d_])"     # ~ < > ; ? ! • between two letters ("k>t"); "p<0.05", "~$350" are text
+                   r"|(?<=[\da-z])&|&(?=[\da-z])"             # & next to a digit or a small letter ("1&Hni"); "S&P", "AT&T" join capitals
+                   r"|^[?!;]"                                 # a word that starts with ? ! ;
+                   r"|^[._]*(?:\._|_\.)[._]*(?=[^\W_])")      # dots and underscores mixed before a letter (".._.....JO")
+NOISE_MARK = re.compile(r"[~{}\\^`]")                         # marks alone: "~", "}" are noise; "|", "$", "—", "....", "____" are print
+GARBLE_SPAN, GARBLE_MIN = 8, 4                                # half of some 8 tokens in a row; readable filing text reaches 2 at most
+
+
+def noise_token(tok: str):
+    """True for symbol noise, False for a word or a number, None for a token that counts neither way: marks only ("|",
+    "$", "—", "...."), and a single letter (an initial, a unit, a checkbox read as "D", a word the PDF split: "m y")."""
+    core = tok.lstrip("\"'“‘([").rstrip(")\"'”’].,;:!?*†‡")
+    if not re.search(r"[^\W_]", tok):
+        return True if NOISE_MARK.search(tok) else None
+    if len(core) == 1 and core.isalpha():
+        return None
+    return bool(NOISE.search(core))
+
+
+def garble(s: str) -> int:
+    """The most noise tokens in any GARBLE_SPAN counted tokens in a row: the readable lines joined around a stamp do not
+    hide it, as a share of the whole text would."""
+    seq = [x for x in map(noise_token, s.split()) if x is not None]
+    best = n = 0
+    for i, x in enumerate(seq):
+        n += x - (seq[i - GARBLE_SPAN] if i >= GARBLE_SPAN else 0)
+        best = max(best, n)
+    return best
+
+
+def unreadable(s: str) -> bool:
+    """Machine-read text that is not words: GARBLE_MIN noise tokens in some GARBLE_SPAN tokens in a row. A stray misread in
+    a readable line ("affirm}", "17a-5{e)(3)") is one token, never enough."""
+    return garble(s) >= GARBLE_MIN
+
+
+def pdf_kind(s: str) -> str:
+    """A PDF has no tags: the line is read as extracted. "pdf unreadable" when that text is not words (the text layer of a
+    scanned page: the printed words differ), "pdf line" for running text, else "pdf table line"."""
+    return "pdf unreadable" if unreadable(s) else "pdf line" if is_sentence(s) else "pdf table line"
+
+
 def junk(s: str) -> str:
     """Why a sentence is not clean text ("" when it is clean). A check on the output, used by the tests."""
     if re.search(r"<[a-zA-Z/!]|\b(?:font-[a-z]+|margin[a-z-]*|padding[a-z-]*|text-[a-z]+|line-height|color|width|display)\s*:\s*[^;\"]{1,40};|\b(?:style|class|colspan|href|id)\s*=", s):
@@ -286,8 +476,8 @@ def junk(s: str) -> str:
 
 def main() -> None:
     """Rewrite out/<co>/evidence/prose_sentences.csv: each mention the table readers did not take is read again from the
-    filing at its position and given a kind (sentence / hidden / table cell / heading or label / pdf line) and its whole
-    block. The scan's own text is kept in prose_sentences_raw.csv."""
+    filing at its position and given a kind (sentence / hidden / table cell / heading or label / pdf line /
+    pdf unreadable) and its whole block. The scan's own text is kept in prose_sentences_raw.csv."""
     import csv
     import shutil
     import sys
@@ -307,16 +497,16 @@ def main() -> None:
         rows, fields = list(rd), list(rd.fieldnames or [])
     else:
         shutil.copy(src, raw)
-    fields = [f for f in fields if f not in ("kind", "block")] + ["kind", "block"]
+    fields = [f for f in fields if f not in ("kind", "block", "period_named")] + ["kind", "block", "period_named"]
     paths = {r["sec_url"]: px.DUMPS / m.name.replace("_manifest.csv", "") / r["file"] for m in px.DUMPS.glob(f"{co}*_manifest.csv")
              for r in csv.DictReader(open(m, encoding="utf-8"))}
-    out, cur, doc, seen = [], None, None, set()
+    out, cur, doc, seen, raw_seen, tiny_shown = [], None, None, set(), set(), {}
     import collections
     n = collections.Counter()
     for r in sorted(rows, key=lambda r: (r["url"], int(r["pos"]) if r["pos"].isdigit() else 0)):
         p = paths.get(r["url"])
         if not p or not p.exists() or p.suffix.lower() not in (".htm", ".html") or not r["pos"].isdigit():
-            k = "pdf line" if is_sentence(r["sentence"]) else "pdf table line"     # a PDF has no tags: the line is read as extracted
+            k = pdf_kind(r["sentence"])
             out.append({**r, "kind": k, "block": r["sentence"]})
             n[k] += 1
             continue
@@ -329,13 +519,16 @@ def main() -> None:
         if not m:
             raise SystemExit(f"position {pos} of {r['url']} does not hold the name: the filing changed since the scan")
         x = doc.mention(pos, m.end())
-        k = (r["url"], doc.block_start(pos), x["kind"], x["sentence"])
-        if x["kind"] != "hidden" and k in seen:            # the name twice in one sentence (same block, same words): listed once
-            n["same sentence, listed once"] += 1
+        place = doc.para_start(pos) if x["kind"] == "sentence" else doc.block_start(pos)
+        if tiny_repeat(tiny_shown, r["url"], x, doc.t, pos, m.end()):
+            n["name already in the words of the row before (text too small to read): listed once"] += 1
             continue
-        seen.add(k)
+        if not listed(seen, raw_seen, r["url"], r["sentence"], x["kind"], place, x["sentence"]):
+            n["same words in the same paragraph (or same text, not a sentence): listed once"] += 1
+            continue
         n[x["kind"]] += 1
-        out.append({**r, "sentence": x["sentence"], "kind": x["kind"], "block": x["block"]})
+        out.append({**r, "sentence": x["sentence"], "kind": x["kind"], "block": x["block"],
+                    "period_named": doc.named_period(pos, x["sentence"], r.get("period", "")) if x["kind"] == "sentence" else ""})
     w = csv.DictWriter(open(src, "w", newline="", encoding="utf-8"), fields)
     w.writeheader()
     w.writerows(out)

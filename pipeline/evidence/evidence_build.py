@@ -66,6 +66,9 @@ for r in P:
     else:
         fcik = (re.search(r"CIK (\d+)", r["filer"]) or [None, ""])[1].lstrip("0")
         rows = by.get(d, [])
+        if not rows and d:                              # a period that ends on a weekend or holiday: N-PORT is dated the last business day before
+            near = [d_ for d_ in by if d_ < d and (dt.date.fromisoformat(d) - dt.date.fromisoformat(d_)).days <= 3]
+            rows = by[max(near)] if near else []
         tol = max(1.0, u * 0.51)
         vm = [x for x in rows if val and abs(x[0] - val) <= tol]
         qm = [x for x in vm if not qty or abs(x[1] - qty) <= max(1.0, x[1] * 0.0005)]
@@ -94,11 +97,23 @@ for r in P:
                 tier = "B stated"
     out.append({**r, "tier": tier, "why": why})
 # the name pattern also matches look-alikes ("Horizon3 Investment Management LLP" for Horizon3 AI): a filing where company-finder dropped
-# every mention as another organisation is set aside; a filing the finder never saw keeps its rows (finder_verdicts.py)
+# every mention as another organisation is set aside, and so is a filing where it kept no mention at all (finder_verdicts.py); the
+# reason shown comes from the rows' own text where they agree on one
 sys.path.insert(0, str(HERE))
-from finder_verdicts import lookalikes        # noqa: E402
+from finder_verdicts import lookalikes, precise, unmatched        # noqa: E402
 _dumps = px.DUMPS
-LOOK = lookalikes(cfg.get("dump_folders") or [co] + sorted(p.name[:-13] for p in _dumps.glob(f"{co}_*_manifest.csv")))
+_folders = cfg.get("dump_folders") or [co] + sorted(p.name[:-13] for p in _dumps.glob(f"{co}_*_manifest.csv"))
+LOOK = lookalikes(_folders)
+# a filing where company-finder kept no mention at all names the company nowhere as a whole name: its rows are not the company
+_prose = list(csv.DictReader(open(ev / "prose_sentences.csv", encoding="utf-8"))) if (ev / "prose_sentences.csv").exists() else []
+_accs = {r["accession"] for r in out} | {p["accession"] for p in _prose}
+LOOK.update({a: w for a, w in unmatched(_folders, _accs).items() if a not in LOOK})
+# the reason as the rows the workbook lists show it ("summ arize": a word split in the text; "Arize®": another company's trademark).
+# A mention inside hidden XBRL data is not listed, so it has no say
+_texts = collections.defaultdict(list)
+for _a, _t in [(r["accession"], r["raw"]) for r in out] + [(p["accession"], p["sentence"]) for p in _prose if p.get("kind") != "hidden"]:
+    _texts[_a].append(_t)
+LOOK = precise(LOOK, _texts, cfg["company"]["name_regex"])
 n_look = 0
 for r in out:
     if r["accession"] in LOOK:

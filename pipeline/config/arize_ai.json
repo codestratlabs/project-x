@@ -1,0 +1,20 @@
+{
+ "as_of": "2026-11-27",
+ "fy_end_month": 12,
+ "health_plan": "501",
+ "k401_plan": "001",
+ "name": "Arize AI",
+ "company": {
+  "cik": "0001803829",
+  "ein": "844221839",
+  "match": "ARIZE",
+  "name_regex": "\\barize\\b",
+  "aliases": [
+   "Arize",
+   "Arize AI"
+  ],
+  "employee_company": "Arize AI",
+  "spv_key": "arize",
+  "description": "Venture-backed software company that makes an AI observability and LLM evaluation platform (Arize AI, Inc.); acquired by Dynatrace, Inc. on October 1, 2026."
+ }
+}
