@@ -10,7 +10,7 @@ Steps
   1. records         sources/records.py: N-PORT price marks, DOL Form 5500 rows
                      sources/formd_db.py --records: Form D from the team database (schema pipeline_sit), not a local extract
   2. evidence        evidence/evidence_tables -> evidence_build -> evidence_holdings -> validate_all
-                     -> evidence_holdings --use-validation -> evidence_facts -> locate -> written_proof   (no model)
+                     -> evidence_holdings --use-validation -> evidence_facts -> locate -> written_proof -> footnotes   (no model)
                      (prose_reader runs right after the scan: each mention not in a table is read again by the filing's
                      structure and given a kind)
   3. prepare         prepare_filings.py for each dump folder: each filing with its company-finder mentions
@@ -75,7 +75,7 @@ def main() -> int:
         run("evidence/evidence_tables.py", co, "--folders", *folders, "--workers", a.workers)
     for step in (["evidence/prose_reader.py", co], ["evidence/evidence_build.py", co], ["evidence/evidence_holdings.py", co], ["evidence/validate_all.py", co],
                  ["evidence/evidence_holdings.py", co, "--use-validation"], ["evidence/evidence_facts.py", co, a.name], ["evidence/locate.py", co],
-                 ["evidence/written_proof.py", co]):
+                 ["evidence/written_proof.py", co], ["evidence/footnotes.py", co]):
         run(*step)
     if not a.skip_prepare:
         for i, f in enumerate(folders):

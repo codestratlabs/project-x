@@ -34,6 +34,20 @@ import prose_reader as PR  # noqa: E402  unreadable(): a PDF's machine-read text
 ev = px.OUT / co / "evidence"
 rd = lambda p: list(csv.DictReader(open(p, encoding="utf-8"))) if p.exists() else []   # noqa: E731
 E = {r["evidence_id"]: r for r in rd(ev / "evidence_rows.csv")}
+# footnote marks of a row and their meanings as printed in the filing (evidence/footnotes.py); empty when not run
+FN = {r["evidence_id"]: r for r in rd(ev / "footnotes.csv")} if (ev / "footnotes.csv").exists() else {}
+
+
+def footnotes_of(eid: str) -> str:
+    """'(5) Position or portion thereof is an unfunded loan commitment ...' for each mark of the row, one per line; a mark
+    whose legend is not in the filing says so."""
+    f = FN.get(eid)
+    if not f:
+        return ""
+    lines = [x.strip() for x in f["meanings"].split(" ‖ ") if x.strip()]
+    if f["status"] != "all found":
+        lines.append(f["status"].replace("not found in the filing:", "Not found in the filing:"))
+    return "\n".join(lines)
 LOC = {r["id"]: r for r in rd(ev / "locator.csv")}
 H = rd(ev / "holdings_from_evidence.csv")
 NP = rd(px.DUMPS / f"{co}_nport" / "nport_holdings.csv")
@@ -162,14 +176,14 @@ for h in H:
                      cm=fmt(h["commitment_usd"]), cm_w=w_["commitment_w"], unit=w_["unit_w"], scale_chk=w_.get("scale_check", ""), asof=h["as_of_date"], asof_src=w_["asof_src"], asof_w=w_["asof_w"],
                      match=w_["match"], proof={"A N-PORT": "also equal to the fund's Form N-PORT filing", "A tag": "iXBRL tag", "A XML": "N-CEN XML"}.get(h["tier"], "printed table"),
                      ground=w_["ground"], form=h["form"], filer=re.sub(r"\s*\(CIK \d+\)", "", h["filer"]), filed=h["filing_date"], page=l_.get("page", ""),
-                     search=l_.get("search_text", ""), link=best_link(h["sec_url"], l_, l_.get("search_text", ""), cell_prefix(w_["ground"], l_.get("prefix", ""), l_.get("search_text", "")))))
+                     search=l_.get("search_text", ""), link=best_link(h["sec_url"], l_, l_.get("search_text", ""), cell_prefix(w_["ground"], l_.get("prefix", ""), l_.get("search_text", ""))), fn=footnotes_of(h["evidence_id"])))
 HC = [("#", "#", 5), ("holder", "Holder", 26), ("hsrc", "How the holder is named", 22), ("vehicle", "Vehicle", 16), ("ptype", "Type", 12), ("security", "Security", 10),
       ("sh", "Shares / principal (pipeline)", 13), ("sh_w", "Shares / principal as written in the filing", 15), ("cost", "Cost $ (pipeline)", 14), ("cost_w", "Cost as written in the filing", 14),
       ("fv", "Fair value $ (pipeline)", 14), ("fv_w", "Fair value as written in the filing", 14), ("cm", "Undrawn commitment $ (pipeline)", 13), ("cm_w", "Commitment as written", 12),
       ("unit", "Scale as written in the filing", 22), ("scale_chk", "Scale check: value per share vs N-PORT price", 26), ("asof", "As of (pipeline)", 11), ("asof_src", "Where the date is written", 16), ("asof_w", "Date as written in the filing", 34),
       ("match", "Match", 30), ("proof", "Second source", 20), ("ground", "Row as printed in the filing", 60),
       ("form", "Form", 8), ("filer", "Filed by", 24), ("filed", "Filing date", 11),
-      ("page", "Page (printed in the filing)", 9), ("search", "Search text", 12), ("link", "Source (opens at the text)", 10)]
+      ("fn", "Footnote marks (meaning as printed in the filing)", 45), ("page", "Page (printed in the filing)", 9), ("search", "Search text", 12), ("link", "Source (opens at the text)", 10)]
 side = {"sh": "p", "sh_w": "g", "cost": "p", "cost_w": "g", "fv": "p", "fv_w": "g", "cm": "p", "cm_w": "g", "asof": "p", "asof_w": "g"}
 sheet(wb, "Holdings (filings)", HC, hold, side)
 
@@ -409,7 +423,8 @@ for r in E.values():
                                                                                         "text layout": "table row (page layout, no HTML table)"}.get(r["method"], r["method"]),   # EC-31: a schedule drawn with positioned text is a table on the page
                      form=r["form"], filer=re.sub(r"\s*\(CIK \d+\)", "", r["filer"]), filed=r["file_date"], asof=r.get("report_date") or r["as_of"] or printed_date(r),
                      text=readable(r).replace(" | ", " ", 1) if li else NOT_PRINTED + readable(r) if garbled else readable(r), status=WHY(r), page=l_.get("page", ""),
-                     link=best_link(r["url"], l_, l_.get("search_text", ""), cell_prefix(r["raw"], l_.get("prefix", ""), l_.get("search_text", ""))), acc=r["accession"]))
+                     link=best_link(r["url"], l_, l_.get("search_text", ""), cell_prefix(r["raw"], l_.get("prefix", ""), l_.get("search_text", ""))), acc=r["accession"],
+                     fn=footnotes_of(r["evidence_id"])))
 # Mentions outside tables, read again by the filing's structure (evidence/prose_reader.py): the sentence that names the
 # company with its whole block, or a name / heading / cell that is not a sentence. Mentions inside hidden XBRL data are
 # not on any page and are counted on the About sheet, not listed.
@@ -483,7 +498,7 @@ for p_ in prose:
                      page=l_.get("page", ""), link=best_link(p_["url"], l_, l_.get("search_text", "")), acc=p_["accession"]))
 allr.sort(key=lambda r: (r["filed"], r["acc"]))
 AC = [("#", "#", 6), ("kind", "Kind", 11), ("form", "Form", 8), ("filer", "Filed by", 28), ("filed", "Filing date", 11), ("asof", "As of", 11),
-      ("text", "Evidence (table row or sentence, as printed)", 80), ("para", "Whole paragraph (sentences only)", 90), ("pno", "Paragraph no.", 9), ("status", "What happened to it", 44), ("page", "Page", 9), ("link", "Source (opens at the text)", 10)]
+      ("text", "Evidence (table row or sentence, as printed)", 80), ("para", "Whole paragraph (sentences only)", 90), ("pno", "Paragraph no.", 9), ("fn", "Footnote marks (meaning as printed in the filing)", 45), ("status", "What happened to it", 44), ("page", "Page", 9), ("link", "Source (opens at the text)", 10)]
 sheet(wb, "All evidence", AC, allr)
 
 # Indirect mentions: pronouns (it / its / they / the company ...) the model tied to the company, only where the paragraph
