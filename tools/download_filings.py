@@ -15,7 +15,17 @@ Writes
 Resumable: files already on disk are kept, failed ones are retried on the next run. At most 5 requests/s.
 With --only-terms the new rows are merged into the existing manifest and hit list (keyed by file), so a run for one
 extra phrase does not drop the filings found before.
+
+Filer short names (second pass, on by default; --no-short-names turns it off). A filer often defines its own short name
+for the company once ("Arize AI, Inc. (“Arize”)") and then writes only that ("the Arize acquisition"), so a search
+for the full name misses those filings. After the downloads, each filing found is read for such a definition: one of the
+search terms, maybe followed by Inc./LLC/Corp., then a quoted name in parentheses whose words all come from that term
+("Arize" from "Arize AI"; "the Company", "the Borrower" are not). The short name is then searched only in that filer's
+own filings (full-text search by CIK), so it brings in the filer's other filings about the company and no look-alikes.
+    <dumps>/<co>_short_names.csv                   cik,filer,short_name,full_name,defined_in   (the definitions found)
+Hits of the second pass carry the term "<short name> [short name of <full name> defined by CIK <cik>]".
 """
+import html
 import argparse
 import csv
 import datetime as dt
@@ -31,14 +41,16 @@ EFTS = "https://efts.sec.gov/LATEST/search-index"
 CAP = 10000                                          # EFTS returns at most 10,000 hits per query; longer ranges are split
 
 
-def search(term: str, s: dt.date, e: dt.date, hits: dict) -> int:
-    """All hits of one phrase in [s, e]; a range over the cap is halved until each part fits."""
-    q = {"q": f'"{term}"', "dateRange": "custom", "startdt": s.isoformat(), "enddt": e.isoformat()}
+def search(term: str, s: dt.date, e: dt.date, hits: dict, cik: str = "", label: str = "") -> int:
+    """All hits of one phrase in [s, e] (only the filings of cik when given); a range over the cap is halved until each part
+    fits. label: the term as recorded on the hit (default: the phrase)."""
+    q = {"q": f'"{term}"', "dateRange": "custom", "startdt": s.isoformat(), "enddt": e.isoformat(), **({"ciks": cik} if cik else {})}
     first = sec.get(f"{EFTS}?{urllib.parse.urlencode(q)}").json()["hits"]
     total = first["total"]["value"]
     if (total >= CAP or first["total"].get("relation") == "gte") and s < e:
         mid = s + (e - s) / 2
-        return search(term, s, mid, hits) + search(term, mid + dt.timedelta(days=1), e, hits)
+        return search(term, s, mid, hits, cik, label) + search(term, mid + dt.timedelta(days=1), e, hits, cik, label)
+    term = label or term
     if total >= CAP:
         print(f"  {term!r} {s}: over {CAP} hits in one day, list is cut", flush=True)
     n, page = 0, first["hits"]
@@ -55,6 +67,28 @@ def search(term: str, s: dt.date, e: dt.date, hits: dict) -> int:
             break
         page = sec.get(f"{EFTS}?{urllib.parse.urlencode({**q, 'from': n})}").json()["hits"]["hits"]
     return n
+
+
+SUFFIX = r"(?:,?\s+(?:Inc|Incorporated|LLC|L\.L\.C|Corp|Corporation|Co|Company|Ltd|Limited|L\.?P|PBC|plc)\.?)*"
+WORDS = lambda t: re.findall(r"[a-z0-9]+", t.lower())    # noqa: E731
+
+
+def short_names(text: str, terms: list) -> set:
+    """(short name, full name) pairs a document defines: a term (maybe + Inc./LLC/...) and a quoted name in parentheses
+    whose words all come from the term and are fewer: "Arize AI, Inc. ("Arize")" -> ("Arize", "Arize AI")."""
+    text = html.unescape(re.sub(r"<[^>]+>", " ", text))
+    text = re.sub(r"\s+", " ", text)
+    out = set()
+    for t in terms:
+        tw = WORDS(t)
+        if len(tw) < 2:                                  # a one-word name has no shorter form to learn
+            continue
+        full = r"\W+".join(map(re.escape, tw))
+        for m in re.finditer(rf"\b{full}\.?{SUFFIX}\s*\(\s*(?:the\s+|hereinafter\s+|together\s+with\s+its\s+subsidiaries,?\s+)?[\"\u201c\u2018']([^\"\u201d\u2019']{{2,40}})[\"\u201d\u2019']", text, re.I):
+            sw = WORDS(m[1])
+            if sw and len(sw) < len(tw) and set(sw) <= set(tw):
+                out.add((m[1].strip(), t))
+    return out
 
 
 def write_csv(p: Path, head: list, rows: list, key, merge: bool, order) -> int:
@@ -82,6 +116,7 @@ def main() -> None:
     ap.add_argument("--dumps", default=str(sec.px.DUMPS))
     ap.add_argument("--start", default="2001-01-01", help="first filing date searched (full-text search starts in 2001)")
     ap.add_argument("--list-only", action="store_true", help="write the hit list, download nothing")
+    ap.add_argument("--no-short-names", action="store_true", help="skip the second pass (each filer's own short name for the company)")
     a = ap.parse_args()
     sec.user_agent()
     terms = list(a.term)
@@ -103,6 +138,48 @@ def main() -> None:
     for t in uniq.values():
         n = search(t, dt.date.fromisoformat(a.start), dt.date.today(), hits)
         print(f"{t!r}: {n} hits, {len(hits)} distinct so far", flush=True)
+    def fetch(x) -> tuple:
+        """(manifest row, downloaded now?) of one hit; the form's structured XML in skip is not fetched (None)."""
+        if x["form"].upper() in skip and x["file"].lower().endswith(".xml"):
+            return None, False                           # the form's structured XML (N-PORT: nport.py reads it); its HTML documents are read as filings
+        acc, base = x["accession"], f"https://www.sec.gov/Archives/edgar/data/{int(x['cik'])}/{x['accession'].replace('-', '')}"
+        rel = f"{x['form'].replace('/', '-')}/{acc}_{x['file']}"
+        path, status, now = dest / rel, "ok", False
+        if not path.exists() and not a.list_only:
+            r = sec.get(f"{base}/{x['file']}")
+            if r is not None and r.status_code == 200 and r.content:
+                sec.write_atomic(path, r.content)
+                now = True
+            else:
+                status = f"HTTP {getattr(r, 'status_code', 'none')}"
+        return [rel, x["form"], x["file_date"], acc, x["filer"], f"{base}/{x['file']}", f"{base}/{acc}-index.html", status], now
+
+    defs, got_first = {}, 0
+    if not a.no_short_names and not a.list_only:
+        full = list(uniq.values())
+        for x in sorted(hits.values(), key=lambda x: (x["file_date"], x["id"])):
+            row, now = fetch(x)
+            got_first += now
+            p = dest / row[0] if row else None
+            if p is None or not p.exists() or p.suffix.lower() not in (".htm", ".html", ".txt", ".xml"):
+                continue
+            for sn, fn in short_names(p.read_text(encoding="utf-8", errors="ignore"), full):
+                if key(sn) not in uniq:                  # a name already searched everywhere needs no filer-only pass
+                    defs.setdefault((x["cik"], key(sn)), (x["cik"], x["filer"], sn, fn, f"{x['accession']}:{x['file']}"))
+        for cik, filer, sn, fn, where in defs.values():
+            before = len(hits)
+            n = search(sn, dt.date.fromisoformat(a.start), dt.date.today(), hits, cik, f"{sn} [short name of {fn} defined by CIK {cik}]")
+            print(f"{sn!r} in the filings of {filer or cik} (it defines {sn!r} = {fn!r} in {where}): {n} hits, {len(hits) - before} new", flush=True)
+        try:                                             # the readers find mentions with the config's name_regex
+            rx = sec.load_config(a.company, a.config).get("company", {}).get("name_regex", "")
+        except (SystemExit, Exception):                  # noqa: BLE001  no config (a --term-only run): nothing to check
+            rx = ""
+        for d in defs.values():
+            if rx and not re.search(rx, d[2], re.I):
+                print(f"WARNING: the config's name_regex {rx!r} does not match the short name {d[2]!r}: the evidence steps "
+                      f"will not find its mentions; widen name_regex", flush=True)
+        write_csv(dumps / f"{a.company}_short_names.csv", ["cik", "filer", "short_name", "full_name", "defined_in"],
+                  [list(d) for d in defs.values()], lambda r: (r[0], r[2]), a.only_terms, lambda r: (r[0], r[2]))
     order = sorted(hits.values(), key=lambda x: (x["file_date"], x["id"]))
     merge = a.only_terms                             # a partial search adds to the lists, it does not replace them
     hits_rows = [[x["accession"], x["file"], x["form"], x["file_date"], x["filer"], "|".join(x["terms"])] for x in order]
@@ -115,26 +192,18 @@ def main() -> None:
     if a.list_only:
         print(json.dumps({"hits": len(hits), "terms": list(uniq.values()), "hit_list_rows": n_hits}))
         return
-    rows, got = [], 0
+    rows, got = [], got_first
     for x in order:
-        if x["form"].upper() in skip and x["file"].lower().endswith(".xml"):
-            continue                                     # the form's structured XML (N-PORT: nport.py reads it); its HTML documents are read as filings
-        acc, base = x["accession"], f"https://www.sec.gov/Archives/edgar/data/{int(x['cik'])}/{x['accession'].replace('-', '')}"
-        rel = f"{x['form'].replace('/', '-')}/{acc}_{x['file']}"
-        path, status = dest / rel, "ok"
-        if not path.exists():
-            r = sec.get(f"{base}/{x['file']}")
-            if r is not None and r.status_code == 200 and r.content:
-                sec.write_atomic(path, r.content)
-                got += 1
-                if got % 25 == 0:
-                    print(f"  downloaded {got}", flush=True)
-            else:
-                status = f"HTTP {getattr(r, 'status_code', 'none')}"
-        rows.append([rel, x["form"], x["file_date"], acc, x["filer"], f"{base}/{x['file']}", f"{base}/{acc}-index.html", status])
+        row, now = fetch(x)
+        if row is None:
+            continue
+        got += now
+        if now and got % 25 == 0:
+            print(f"  downloaded {got}", flush=True)
+        rows.append(row)
     n_man = write_csv(dumps / f"{a.company}_manifest.csv", ["file", "form", "file_date", "accession", "filer", "sec_url", "index_url", "status"],
                       rows, lambda r: r[0], merge, lambda r: (r[2], r[3], r[0].split("_", 1)[-1]))
-    print(json.dumps({"terms": list(uniq.values()), "hits": len(hits), "in_manifest": n_man, "from_this_search": len(rows), "downloaded_now": got,
+    print(json.dumps({"terms": list(uniq.values()), "short_names": [f"{d[2]} (CIK {d[0]})" for d in defs.values()], "hits": len(hits), "in_manifest": n_man, "from_this_search": len(rows), "downloaded_now": got,
                       "ok": sum(r[-1] == "ok" for r in rows), "failed": sum(r[-1] != "ok" for r in rows),
                       "skipped": sum(x["form"].upper() in skip and x["file"].lower().endswith(".xml") for x in order), "skip_forms": sorted(skip)}))
 
