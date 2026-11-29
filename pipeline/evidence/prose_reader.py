@@ -80,7 +80,8 @@ def named_periods(s: str, per) -> set:
 
 
 def listed(seen: set, raw_seen: set, url: str, raw: str, kind: str, place: int, sentence: str) -> bool:
-    """Does this mention get its own row? A sentence: once per paragraph (place = where its paragraph starts), so the same
+    """Does this mention get its own row? A sentence: once per paragraph (place = where its paragraph starts; a further sentence of the
+    same paragraph is added to that paragraph's row by main()), so the same
     words printed again in another paragraph (a 10-Q reprinting last year's text) are listed again, and the name twice in
     one sentence is listed once. Every other kind (hidden data, a heading, a cell, a list line): once per text in a filing
     (raw = the scan's text of the mention), as the scan has always listed them. raw_seen and seen are updated here."""
@@ -93,6 +94,22 @@ def listed(seen: set, raw_seen: set, url: str, raw: str, kind: str, place: int, 
         return False
     seen.add(k)
     return True
+
+
+SKIP_MARK = " […] "                                            # between two sentences of one paragraph that are not next to each other
+
+
+def join_sentences(a: str, b: str, block: str) -> str:
+    """One row per paragraph: the paragraph's row a gets the next sentence b that names the company. Sentences printed
+    next to each other are joined with a space (the text stays as printed); otherwise SKIP_MARK marks the words left out."""
+    if b in a:
+        return a
+    ws = lambda s_: re.sub(r"\s+", " ", s_).strip()                                   # noqa: E731
+    blk, last, b_ = ws(block), ws(a.split(SKIP_MARK)[-1]), ws(b)
+    i, j = blk.find(last), blk.find(b_)
+    if i >= 0 and j >= 0 and blk[i + len(last):j].strip() == "":
+        return a + " " + b
+    return a + SKIP_MARK + b
 
 
 TINY_AFTER = 250                                                # words a 'hidden text' row shows after its name (Doc.mention)
@@ -500,7 +517,7 @@ def main() -> None:
     fields = [f for f in fields if f not in ("kind", "block", "period_named")] + ["kind", "block", "period_named"]
     paths = {r["sec_url"]: px.DUMPS / m.name.replace("_manifest.csv", "") / r["file"] for m in px.DUMPS.glob(f"{co}*_manifest.csv")
              for r in csv.DictReader(open(m, encoding="utf-8"))}
-    out, cur, doc, seen, raw_seen, tiny_shown = [], None, None, set(), set(), {}
+    out, cur, doc, seen, raw_seen, tiny_shown, para_row = [], None, None, set(), set(), {}, {}
     import collections
     n = collections.Counter()
     for r in sorted(rows, key=lambda r: (r["url"], int(r["pos"]) if r["pos"].isdigit() else 0)):
@@ -526,6 +543,14 @@ def main() -> None:
         if not listed(seen, raw_seen, r["url"], r["sentence"], x["kind"], place, x["sentence"]):
             n["same words in the same paragraph (or same text, not a sentence): listed once"] += 1
             continue
+        if x["kind"] == "sentence":                    # one row per paragraph: a further sentence of a listed paragraph joins its row
+            pk = (r["url"], place)
+            if pk in para_row:
+                row = out[para_row[pk]]
+                row["sentence"] = join_sentences(row["sentence"], x["sentence"], x["block"])
+                n["another sentence of a paragraph already listed: added to that paragraph's row"] += 1
+                continue
+            para_row[pk] = len(out)
         n[x["kind"]] += 1
         out.append({**r, "sentence": x["sentence"], "kind": x["kind"], "block": x["block"],
                     "period_named": doc.named_period(pos, x["sentence"], r.get("period", "")) if x["kind"] == "sentence" else ""})
