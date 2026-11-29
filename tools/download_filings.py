@@ -91,12 +91,25 @@ def short_names(text: str, terms: list) -> set:
     return out
 
 
-def write_csv(p: Path, head: list, rows: list, key, merge: bool, order) -> int:
+OWN_FORM_D = {"D", "D/A"}
+
+
+def own_form_d(form: str, filer_cik, company_cik) -> bool:
+    """The company's own Form D notice (filed under its own CIK). Not downloaded: its data comes from the Form D
+    database (sources/formd_db.py, records.py) into the Form D sheets, so it is not read again as a filing."""
+    try:
+        return bool(company_cik) and form.strip().upper() in OWN_FORM_D and int(filer_cik) == int(company_cik)
+    except (TypeError, ValueError):
+        return False
+
+
+def write_csv(p: Path, head: list, rows: list, key, merge: bool, order, drop=None) -> int:
     """Atomic write; with merge, rows already in the file stay unless a new row has the same key (then sorted by date,
-    accession, file, as a full run writes them). Returns rows written."""
+    accession, file, as a full run writes them), or drop(row) is true. Returns rows written."""
     if merge and p.exists():
         new = {key(r) for r in rows}
         old = [r for r in csv.reader(open(p, encoding="utf-8")) if r][1:]
+        old = [r for r in old if not (drop and drop(r))]
         rows = sorted([r for r in old if key(r) not in new] + rows, key=order)
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\r\n")
@@ -117,6 +130,7 @@ def main() -> None:
     ap.add_argument("--start", default="2001-01-01", help="first filing date searched (full-text search starts in 2001)")
     ap.add_argument("--list-only", action="store_true", help="write the hit list, download nothing")
     ap.add_argument("--no-short-names", action="store_true", help="skip the second pass (each filer's own short name for the company)")
+    ap.add_argument("--keep-own-form-d", action="store_true", help="also download the company's own Form D notices (default: left out; the Form D sheets come from the database)")
     a = ap.parse_args()
     sec.user_agent()
     terms = list(a.term)
@@ -131,6 +145,10 @@ def main() -> None:
     if not uniq:
         raise SystemExit("no search terms: set \"name\" / company.aliases in the config or pass --term")
     skip = {f.strip().upper() for f in a.skip_forms.split(",") if f.strip()}
+    try:                                                 # the company's own CIK: its own Form D notices are not downloaded
+        own_cik = "" if a.keep_own_form_d else str(sec.load_config(a.company, a.config).get("company", {}).get("cik", "") or "")
+    except (SystemExit, Exception):                      # noqa: BLE001  no config (a --term-only run)
+        own_cik = ""
     dumps = Path(a.dumps)
     dest = dumps / a.company
     dest.mkdir(parents=True, exist_ok=True)
@@ -142,6 +160,8 @@ def main() -> None:
         """(manifest row, downloaded now?) of one hit; the form's structured XML in skip is not fetched (None)."""
         if x["form"].upper() in skip and x["file"].lower().endswith(".xml"):
             return None, False                           # the form's structured XML (N-PORT: nport.py reads it); its HTML documents are read as filings
+        if own_form_d(x["form"], x["cik"], own_cik):
+            return None, False                           # the company's own Form D notice: in the Form D sheets from the database
         acc, base = x["accession"], f"https://www.sec.gov/Archives/edgar/data/{int(x['cik'])}/{x['accession'].replace('-', '')}"
         rel = f"{x['form'].replace('/', '-')}/{acc}_{x['file']}"
         path, status, now = dest / rel, "ok", False
@@ -201,11 +221,14 @@ def main() -> None:
         if now and got % 25 == 0:
             print(f"  downloaded {got}", flush=True)
         rows.append(row)
+    own_cik_of = lambda r: (re.search(r"/edgar/data/(\d+)/", r[5]) or [None, ""])[1] if len(r) > 5 else ""   # noqa: E731  CIK in the sec_url
     n_man = write_csv(dumps / f"{a.company}_manifest.csv", ["file", "form", "file_date", "accession", "filer", "sec_url", "index_url", "status"],
-                      rows, lambda r: r[0], merge, lambda r: (r[2], r[3], r[0].split("_", 1)[-1]))
+                      rows, lambda r: r[0], merge, lambda r: (r[2], r[3], r[0].split("_", 1)[-1]),
+                      drop=lambda r: own_form_d(r[1], own_cik_of(r), own_cik))   # an own Form D notice listed by an older run is dropped too
     print(json.dumps({"terms": list(uniq.values()), "short_names": [f"{d[2]} (CIK {d[0]})" for d in defs.values()], "hits": len(hits), "in_manifest": n_man, "from_this_search": len(rows), "downloaded_now": got,
                       "ok": sum(r[-1] == "ok" for r in rows), "failed": sum(r[-1] != "ok" for r in rows),
-                      "skipped": sum(x["form"].upper() in skip and x["file"].lower().endswith(".xml") for x in order), "skip_forms": sorted(skip)}))
+                      "skipped": sum(x["form"].upper() in skip and x["file"].lower().endswith(".xml") for x in order), "skip_forms": sorted(skip),
+                      "own_form_d_left_out": sum(own_form_d(x["form"], x["cik"], own_cik) for x in order)}))
 
 
 if __name__ == "__main__":
