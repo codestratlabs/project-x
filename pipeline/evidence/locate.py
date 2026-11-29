@@ -31,11 +31,15 @@ for man in sorted(px.DUMPS.glob(f"{co}*_manifest.csv")):
     for r in csv.DictReader(open(man, encoding="utf-8")):
         local[r["accession"]].append(px.DUMPS / f / r["file"])
 from pages import BREAK, FOOT, breaks_of, page_at, txt   # noqa: E402,F401
+import textlink   # noqa: E402   (EC-36: links checked against the page's blocks)
 
 
 def printed_number(raw: str, vals: list) -> str:
     """The longest number printed in the row that equals one of the row's values (as printed, with commas)."""
-    cells = re.findall(r"\(?\$?\s*\d[\d,]*(?:\.\d+)?\s*\)?", raw)
+    one = "|" not in raw          # EC-32: a row read from a text layout is one block: its link prefix is the text before the number in the row,
+    cells = [m[0] for m in re.finditer(r"\(?\$?\s*\d[\d,]*(?:\.\d+)?\s*\)?", raw)  # so a footnote mark '(4)' or a piece of a date '9/14/23' is never taken
+             if not one or (not re.fullmatch(r"\(\s*\d{1,2}\s*\)", m[0].strip())        # for its number; a table row keeps its cells as they were
+                            and raw[m.start() - 1:m.start()] != "/" and not raw[m.end():m.end() + 1] == "/")]
     best = ""
     for c in cells:
         n = re.sub(r"[^\d.]", "", c)
@@ -125,6 +129,44 @@ def fit(cands: list, blocks: list) -> str:
         if c and any(c in b for b in blocks):
             return c
     return ""
+def pick(cache: dict, t: str, tries: list, by_name: list = ()):
+    """EC-36/EC-38: the link chosen on the page. tries = [(html position, number as printed)], tried in order; by_name =
+    [(html position, printed name)] when no number lands. (directive, verdict) of the first that lands on the row, else
+    the best one found (verdict says so), else None."""
+    if cache.get("tblocks") is None:
+        cache["tblocks"] = textlink.blocks(t)
+    B, best = cache["tblocks"], None
+    for pos, num in tries:
+        tg = textlink.target(B, pos, num, NAME) if num else None
+        if tg:
+            got = textlink.choose(B, tg)
+            if got[3] == "lands on the row":
+                return textlink.directive(*got[:3]), got[3]
+            best = best or got
+    for pos, num in tries:                                    # EC-38: another cell of the row
+        tg = textlink.target(B, pos, num, NAME) if num else None
+        if tg:
+            got = textlink.choose_in_row(B, tg[0], NAME)
+            if got:
+                return textlink.directive(*got[:3]), got[3]
+            break
+    for pos, name in by_name:
+        tg = textlink.target_text(B, pos, name)
+        if tg:
+            got = textlink.choose(B, tg)
+            if got[3] == "lands on the row":
+                return textlink.directive(*got[:3]), got[3]
+            best = best or got
+    return (textlink.directive(*best[:3]), best[3]) if best else None
+
+
+import os
+ONLY = os.environ.get("LOCATE_ONLY_URLS")       # a batch: only these filings are located again, the rest of locator.csv is kept
+if ONLY:
+    want = {l.strip() for l in open(ONLY) if l.strip()}
+    keep_acc = {r["accession"] for r in E.values() if r["url"].split("#")[0] in want} | {p_["accession"] for ps in P.values() for p_ in ps if p_["url"].split("#")[0] in want}
+    need = {a: v for a, v in need.items() if a in keep_acc}
+    print("LOCATE_ONLY_URLS:", len(want), "filings,", len(need), "accessions", flush=True)
 for n, (acc, items) in enumerate(sorted(need.items())):
     paths = [p for p in local.get(acc, []) if p.exists()]
     cache = {}
@@ -136,6 +178,7 @@ for n, (acc, items) in enumerate(sorted(need.items())):
             cache[p] = (t, breaks_of(t))
             cache["plain"] = txt(t)
             cache["blocks"] = blocks_of(t)
+            cache["tblocks"] = None
         return cache[p]
     for kind, it in items:
         if kind == "h":
@@ -156,15 +199,56 @@ for n, (acc, items) in enumerate(sorted(need.items())):
                         m = m or re.search(rf'<ix:nonFraction[^>]*contextRef="{re.escape(e["table"])}"[^>]*>(.*?)</ix:nonFraction>', t, re.S)
                         if m:
                             res.update(page=page_at(t, br, m.start()), search_text=txt(m[1] or m[2] or ""), where="schedule of investments row (iXBRL)")
+                            # EC-38: the row's tagged amounts at their own places in the page (fair value, cost, principal,
+                            # then the rest), each tried as the link's number
+                            tags = [(x.start(), x[1], txt(x[2])) for x in re.finditer(
+                                rf'<ix:nonFraction(?=[^>]*contextRef="{re.escape(e["table"])}")[^>]*name="([^"]*)"[^>]*>(.*?)</ix:nonFraction>', t, re.S)]
+                            rank = lambda nm: next((k for k, w in enumerate(("FairValue", "AtCost", "Principal")) if w in nm), 3)   # noqa: E731
+                            tags = [(q, v.strip(" ()$")) for q, nm, v in sorted(tags, key=lambda x: (rank(x[1]), x[0])) if re.search(r"\d", v)]
+                            got = pick(cache, t, tags)
+                            if got:
+                                res.update(directive=got[0], link_check=got[1])
                     else:
                         pos = int(e["table"]) if e["method"] == "table" else int(e["row"])
-                        st = printed_number(e["raw"], vals) if vals else ""
+                        flat = e["raw"].replace(" | ", " ") if e["method"] == "text layout" and e["table"] == "text" else e["raw"]   # EC-37: a text-layout row now has cells; read it as before
+                        st = printed_number(flat, vals) if vals else ""
                         name = (e.get("name") or e["raw"].split("|")[0]).strip()
                         head = re.split(r"\s*\([a-z0-9]{1,3}\)|[*†‡#]", name)[0].strip()      # the name as printed, up to a footnote mark
                         cut = lambda s: s[:50].rsplit(" ", 1)[0] if len(s) > 50 else s      # noqa: E731
                         st = fit([st, cut(head), cut(name), head, name], cache["blocks"])    # a row without an amount: its printed name
-                        res.update(page=page_at(t, br, pos), search_text=st, prefix=prefix_of(e["raw"], st) if vals else "",
+                        res.update(page=page_at(t, br, pos), search_text=st, prefix=prefix_of(flat, st) if vals else "",
                                    where=f"table row {int(str(e['row']).split('-')[0]) + 1}" if e["method"] == "table" else "text block")
+                        if vals and re.fullmatch(r"[\d,.]+", st or ""):
+                            # EC-36: the link is chosen on the page itself: the shortest prefix/text/suffix whose first place
+                            # in the page (the place a browser scrolls to) is this row's number
+                            if cache.get("tblocks") is None:
+                                cache["tblocks"] = textlink.blocks(t)
+                            # the row's amounts first (as printed, equal to a value of the row), then the search number
+                            amts = sorted({c.strip(" ()$") for c in re.findall(r"\(?\$?\s*\d[\d,]*(?:\.\d+)?\s*\)?", e["raw"])
+                                           if re.sub(r"[^\d.]", "", c) and any(abs(abs(x) - float(re.sub(r"[^\d.]", "", c))) < 0.6 for x in vals)
+                                           and re.sub(r"[^\d.]", "", c).count(".") <= 1}, key=lambda a: (-len(a), a))   # longest first; equal length in a fixed order, so every run picks the same link
+                            got = None
+                            for num in ([st] if st in amts else []) + [a for a in amts if a != st] + ([] if st in amts else [st]):
+                                tg = textlink.target(cache["tblocks"], pos, num, NAME)
+                                if tg:
+                                    got = textlink.choose(cache["tblocks"], tg)
+                                    if got[3] == "lands on the row":
+                                        break
+                            tg = got
+                            if tg:
+                                p_, t_, s_, v_ = got
+                                res.update(directive=textlink.directive(p_, t_, s_), link_check=v_)
+                            else:
+                                res.update(link_check="row's number not found as a word after the row: link by the cell rule, not checked")
+                        if res.get("link_check") != "lands on the row" and e["method"] in ("table", "text layout"):
+                            # EC-38: a row without an amount, or whose amount did not land: every number printed in the row's
+                            # cells after the name (longest first), then the printed name
+                            cells = [c.strip() for c in flat.split("|")][1:] if "|" in flat else []
+                            nums = sorted({c.strip(" ()$") for x in cells for c in re.findall(r"\(?\$?\d[\d,]*(?:\.\d+)?\)?", x)
+                                           if not re.fullmatch(r"\(\d{1,2}\)", c) and not re.search(r"\d/\d", x)}, key=lambda a: (-len(a), a))
+                            got = pick(cache, t, [(pos, a) for a in nums], [(pos, x) for x in dict.fromkeys([head, cut(name), name]) if x])
+                            if got and (got[1] == "lands on the row" or not res.get("directive")):
+                                res.update(directive=got[0], link_check=got[1])
             res["times_in_filing"] = cache.get("plain", "").count(res["search_text"]) if res["search_text"] and cache.get("plain") else ""
             rows[it["evidence_id"]] = res
         elif kind == "p":
@@ -196,8 +280,13 @@ for n, (acc, items) in enumerate(sorted(need.items())):
             rows[it["fact_id"]] = res
     if n % 200 == 0:
         print("filings", n, "of", len(need), flush=True)
+if ONLY:
+    old_rows = {r["id"]: r for r in csv.DictReader(open(ev / "locator.csv", encoding="utf-8"))}
+    old_rows.update(rows)
+    rows = old_rows
 with open(ev / "locator.csv", "w", newline="", encoding="utf-8") as fh:
-    w = csv.DictWriter(fh, ["id", "page", "search_text", "prefix", "times_in_filing", "where"])
+    w = csv.DictWriter(fh, ["id", "page", "search_text", "prefix", "times_in_filing", "where", "directive", "link_check"])
     w.writeheader()
     w.writerows(rows.values())
+print("link check:", collections.Counter(r.get("link_check", "") for r in rows.values()).most_common())
 print(len(rows), "rows located;", sum(1 for r in rows.values() if r["page"]), "with a page;", sum(1 for r in rows.values() if r["search_text"]), "with search text")

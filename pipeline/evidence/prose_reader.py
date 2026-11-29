@@ -38,6 +38,10 @@ FURNITURE = re.compile(r"(?:page\s+)?(?:[A-Z]{1,2}\s?-\s?)?\d{1,4}(?:\s+of\s+\d{
 TERMINAL = re.compile(r"[.!?:][\"”’')\]]*$")
 CONNECTOR = re.compile(r"(?:[,;(\-–—]|\b(?:the|a|an|of|and|or|to|in|for|by|with|on|at|from|as|its|our|their|his|her|that|which|who|is|was|were|be|been|has|have|had|Mr\.|Mrs\.|Ms\.|Dr\.))$", re.I)
 WORD = re.compile(r"[A-Za-z][A-Za-z’'-]*")
+# a footnote at the foot of a page: its block opens with a superscript marker (<sup>4</sup>) before any text
+FOOTNOTE = re.compile(r"\s*(?:<(?!/?(?:p|div)\b)[^>]*>\s*)*<sup\b[^>]*>\s*(?:<[^>]*>\s*)*[\w*†‡§]{1,3}\s*(?:<[^>]*>\s*)*</sup>", re.I)
+# between two text blocks only the tags that end one <div>/<p> and open the next (no table, list, heading or rule)
+DIV_GAP = re.compile(r"(?:\s|&nbsp;|&#160;|</?(?:div|p)\b[^>]*>)*", re.I)
 
 
 def clean(s: str) -> str:
@@ -59,6 +63,7 @@ class Doc:
         self.cells = [(m.start(), m.end(), m[1] == "") for m in re.finditer(r"<(/?)t[dh]\b[^>]*>", t, re.I)]
         self.cstart = [c[0] for c in self.cells]
         self._joins()
+        self._div_joins()
 
     def _elements(self, starts) -> list:
         """(start, end) of each element whose start tag matched, up to its matching close tag. An element inside one
@@ -122,10 +127,42 @@ class Doc:
             p_, n_ = self._content(q, -1, furn), self._content(q + 1, +1, furn)
             if not p_ or not n_ or p_[1] > n_[0]:
                 continue
+            k = q
+            while n_[2][:1].islower() and FOOTNOTE.match(self.t[p_[0]:p_[1]]):    # the page's footnotes sit between the halves
+                k = bisect.bisect_left(self.bstart, p_[1]) - 1
+                p_ = self._content(k, -1, furn)
+                if not p_:
+                    break
+            if not p_:
+                continue
             if TERMINAL.search(p_[2]) or not (n_[2][:1].islower() or CONNECTOR.search(p_[2])):
                 continue
             self.join_prev[n_[0]] = (p_[0], p_[1])
             self.join_next[p_[1]] = (n_[0], n_[1])
+
+    def _div_joins(self) -> None:
+        """A sentence that runs on from one <div>/<p> into the next with no page break (the converter started a new block
+        mid-sentence): joined when the first block is running text (40+ characters) that does not end a sentence and the
+        next starts in lower case, and neither is a table cell."""
+        prev = None
+        for k in range(len(self.bstart) + 1):
+            a, b, txt = self._seg(k)
+            if not txt:
+                continue
+            if (prev and prev[1] not in self.join_next and a not in self.join_prev and len(prev[2]) >= 40
+                    and txt[:1].islower() and not txt.startswith(("http", "www.")) and not TERMINAL.search(prev[2]) and re.search(r"[A-Za-z,]$", prev[2])
+                    and DIV_GAP.fullmatch(self.t[prev[1]:a]) and not self.in_cell(prev[0] + 1) and not self.in_cell(a + 1)
+                    and not self.hidden(self._first_text(a, b)) and not self.hidden(self._first_text(prev[0], prev[1]))):
+                self.join_prev[a] = (prev[0], prev[1])
+                self.join_next[prev[1]] = (a, b)
+            prev = (a, b, txt)
+
+    def _first_text(self, a: int, b: int) -> int:
+        """Where the first printed character between a and b is (outside any tag)."""
+        for x in re.finditer(r"<[^>]*>|[^<]+", self.t[a:b]):
+            if not x[0].startswith("<") and x[0].strip():
+                return a + x.start() + len(x[0]) - len(x[0].lstrip())
+        return a
 
     def hidden(self, pos: int) -> bool:
         i = bisect.bisect_right(self.hstart, pos) - 1
