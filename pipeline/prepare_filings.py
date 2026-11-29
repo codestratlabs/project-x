@@ -64,7 +64,7 @@ def main() -> int:
     dropped = run_dir / f"{a.company}_dropped.csv"
     if dropped.exists():
         print(f"  dropped by the model earlier: {max(sum(1 for _ in open(dropped, encoding='utf-8')) - 1, 0)} row(s) (not used)")
-    made = 0
+    made, tags_now = 0, set()
     for name, rs in by_doc.items():
         mr = man.get(name)
         if not mr:
@@ -99,7 +99,15 @@ def main() -> int:
             w.writeheader()
             w.writerows(rs)
         (data / "companies" / f"{tag}_mentions.meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+        tags_now.add(tag)
         made += 1
+    if not a.dry_run and (data / "companies").exists():   # a filing prepared by an earlier run that is no longer in the manifest
+        stale = [p_ for p_ in (data / "companies").glob(f"{a.company}__*_mentions.*")      # (or has no mention now) is not read again
+                 if p_.name.split("_mentions.")[0] not in tags_now]
+        for p_ in stale:
+            p_.unlink()
+        if stale:
+            print(f"  removed {len(stale)} prepared file(s) of filings no longer in the manifest or without mentions now")
     skipped = [n for n in man if n not in by_doc]
     if skipped:
         print(f"  no mentions in: {', '.join(skipped)}")
