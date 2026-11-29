@@ -51,6 +51,8 @@ def main() -> int:
         raise SystemExit(f"no company card with CIK {cik} in input/formd/")
     p, wb, view = card
     le = sheet(wb, "Legal_Entities")[0]
+    comp = (sheet(wb, "Companies") or [{}])[0]
+    industry = view.get("fd_industry_group_latest") or comp.get("fd_latest_industry_group") or ""   # S3 card: in Companies
     offs = sorted(sheet(wb, "FormD_Offerings"), key=lambda r: str(r.get("first_sale_date_start") or ""))
     people = sheet(wb, "Company_People")
     roles: dict = {}
@@ -70,7 +72,7 @@ def main() -> int:
     facts = (f"From the company card (SEC Form D, {view.get('fd_n_form_d_filings')} filings, {day(view.get('fd_first_filing_date'))} to "
              f"{day(view.get('fd_last_filing_date'))}): legal name {le['legal_name']}; {le.get('entity_form') or ''} incorporated in "
              f"{le.get('jurisdiction_state') or le.get('jurisdiction_country') or ''} ({str(le.get('fd_years_of_inc_reported') or '').strip()}); "
-             f"industry (Form D): {view.get('fd_industry_group_latest')}; principal place of business: {view.get('fd_principal_place_of_business_latest')}; "
+             f"industry (Form D): {industry}; principal place of business: {view.get('fd_principal_place_of_business_latest')}; "
              f"Form D offerings: {o_txt}; officers and directors named on Form D: {'; '.join(persons)}.")
     biz = row.get("description", "").strip()
     src = (row.get("description_source") or "").lower()
