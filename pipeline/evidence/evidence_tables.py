@@ -418,6 +418,13 @@ def from_table(t: str, m, key: str, last: list, tree=None):
         r["unit_factor"], r["unit"] = pu
     elif "$" in r["header"] and not re.search(r"\b000|thousand|million", r["header"], re.I):
         r["unit_factor"], r["unit"] = 1, "dollars, $ in the column header"
+    elif not re.search(r"\b000|thousand|million", r["header"], re.I) and any(
+            not re.search(key, c[2], re.I) and ((c[2].strip() == "$" and ci + 1 < len(g) and NUMBER.match(g[ci + 1][2]))
+                                                or (c[2].lstrip().startswith("$") and NUMBER.match(c[2])))
+            for ci, c in enumerate(g)):
+        # no scale words in the header or above the table (those are read first), and the row prints $ with its amounts
+        # ("$ | 20,624,260", "$20,142,987"): the amounts are in dollars
+        r["unit_factor"], r["unit"] = 1, "dollars, $ printed with the amounts of the row"
     else:
         r["unit_factor"], r["unit"] = 1, "no unit printed; dollars"
     q = units.get("qty")
@@ -698,7 +705,7 @@ def sentence(t: str, m) -> str:
     return (left + " " + right).strip()[:1500]
 
 
-CACHE_V = "px14-unnamed-amount-fv"    # cache version key (a stored value, not a module name): bump when a reader changes, so cached rows of older code are not reused
+CACHE_V = "px15-dollar-in-row"    # cache version key (a stored value, not a module name): bump when a reader changes, so cached rows of older code are not reused
 RECOVER = ("no column header found", "amount cells at the end of the row but", "no number under a known column")
 
 
