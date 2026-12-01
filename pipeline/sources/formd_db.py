@@ -16,7 +16,8 @@ Connection (first that is set wins):
                   so no password is ever handled locally. Needs the AWS CLI + Session Manager plugin and SSM access.
                   Override the target with PX_FORMD_SSM_INSTANCE / PX_FORMD_SSM_CONTAINER / PX_FORMD_SSM_CONN.
 
-acceptance_datetime is not stored in the database; it is read from EDGAR submissions (needs SEC_USER_AGENT), best effort.
+acceptance_datetime is not stored in the database, so it is left empty: Form D comes from AWS only. PX_FORMD_ACCEPTANCE_FROM_SEC=1
+reads it from EDGAR submissions instead (needs SEC_USER_AGENT), best effort.
 N-PORT is unchanged — it is still fetched the existing way (sources/nport.py).
 """
 from __future__ import annotations
@@ -221,7 +222,7 @@ _CIK = [None]
 def shape(data: dict) -> dict:
     cik = (data["filings"] or data["offerings"] or [{}])[0].get("cik")
     _CIK[0] = cik
-    acc_dt = _acceptance(cik) if cik else {}
+    acc_dt = _acceptance(cik) if cik and os.environ.get("PX_FORMD_ACCEPTANCE_FROM_SEC") == "1" else {}   # Form D from AWS only
     sig = {}
     for s in data["signatures"]:
         sig.setdefault(s["accession_number"], s)   # first seq_key = primary signer
@@ -284,7 +285,7 @@ ABOUT = {   # rows for the About sheet: sheet -> (source, what it gives, how it 
                          None, "Input: team Form D database (schema pipeline_sit, table filings), not a local extract; no model", 1, None),
     "in_FORMD_filings": ("SEC Form D notices (the company's own D and D/A filings on EDGAR)",
                          "Every Form D filing: issuer, offering type, exemptions, amounts offered / sold / remaining, investors, fees, signer, link to the filing",
-                         "Input: team Form D database (schema pipeline_sit, tables filings + signatures); acceptance time from EDGAR; no model", 4,
+                         "Input: team Form D database (schema pipeline_sit, tables filings + signatures); no model; acceptance time not in the database (left empty)", 4,
                          "Each value is the filed value; compared field by field with the filing's primary_doc.xml"),
     "in_FORMD_offerings": ("SEC Form D notices (the company's own filings on EDGAR), grouped by offering",
                            "One row per offering: first and last filing, date of first sale, amounts offered and sold, investors, every accession",
