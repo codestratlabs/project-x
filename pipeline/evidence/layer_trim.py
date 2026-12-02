@@ -195,9 +195,10 @@ def context_for(doc: "P.Doc", key: re.Pattern, pos: int, small) -> str:
 
 def ask(prof: str, text: str, a: int, b: int, previous: dict | None = None, feedback: str = "", ctx: str = "(none)") -> dict:
     """One model call; the reply as a dict. With previous + feedback: the second try, told why the first answer failed."""
-    sys.path.insert(0, str(HERE.parents[1] / "company-finder"))
+    import paths as px                        # pipeline/paths.py: where company-finder and its .env are
+    sys.path.insert(0, str(px.FINDER))
     from company_finder.llm import _request_openrouter, load_env_file
-    load_env_file(HERE.parents[1] / "company-finder" / ".env")
+    load_env_file(px.ENV_FILE)
     key = os.environ.get("OPENROUTER_API_KEY")
     if not key:
         raise SystemExit("OPENROUTER_API_KEY not set (company-finder/.env)")

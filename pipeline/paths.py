@@ -1,5 +1,7 @@
 """Every folder the pipeline reads or writes, in one place. Each can be moved with an environment variable.
 
+    PX_CONFIG_DIR    company configs (<company>.json)                                                default: pipeline/config
+    PX_FINDER_DIR    the company-finder code (and its .env)                    default: <repo>/company-finder, else ../company-finder
     PX_DATA          raw data root: holds dumps/ (downloaded filings) and input/ (Form D database)   default: the folder above the repo
     PX_DUMPS         downloaded filings and their manifests                                           default: $PX_DATA/dumps
     PX_FINDER_ROOT   where company-finder runs write <run>/out/<company>_*/ (or out/<company>*/)       default: $PX_DATA
@@ -13,10 +15,12 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[1]        # the folder that holds pipeline/ and tools/
 PIPELINE = REPO / "pipeline"
-CONFIG = PIPELINE / "config"                      # config/<company>.json: everything company-specific
-FINDER = REPO / "company-finder"
+CONFIG = Path(os.environ.get("PX_CONFIG_DIR", PIPELINE / "config"))   # <company>.json: everything company-specific
+# company-finder sits next to pipeline/ (this repo) or one folder up (a monorepo with the pipeline in its own folder)
+FINDER = Path(os.environ.get("PX_FINDER_DIR") or next((d for d in (REPO / "company-finder", REPO.parent / "company-finder")
+                                                        if d.is_dir()), REPO / "company-finder"))
 ENV_FILE = FINDER / ".env"                         # OPENROUTER_API_KEY, SEC_USER_AGENT (never committed)
 
 DATA = Path(os.environ.get("PX_DATA", REPO.parent))
