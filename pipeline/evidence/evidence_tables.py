@@ -30,7 +30,7 @@ import layout_reader as LR      # noqa: E402  filings made of absolutely placed 
 import prose_reader as PR        # noqa: E402  its paragraph blocks: a sentence is listed once per paragraph, not once per filing
 MONTH = r"(?:January|February|March|April|May|June|July|August|September|October|November|December)"
 COL = [("text", r"\btype\b"), ("date", r"\bdate\b|\bacquired\b"), ("pct", r"%|percent"), ("per_share", r"per\s+share|per\s+unit"), ("unrealized", r"unrealized|appreciation|depreciation"),
-       ("foot", r"footnote"), ("qty", r"units?\s*/\s*commitment"), ("total", r"^\s*total\b(?![^|]*\b(?:undrawn|unfunded)\b)[^|]*\bcommitments?\b"), ("funded", r"(?<!un)funded\s+commitment|(?<!un)drawn\s+commitments?|\bless\s*:?\s*drawn\b"), ("commitment", r"unfunded|commitment|undrawn"), ("qty", r"\bpar\s+values?\b|\bprincipal\s+amount\b"), ("value", r"\b(fair|market)?\s*value\b"), ("cost", r"\bcost\b"), ("qty", r"\bshares\b|\bprincipal\b|\bpar\b|\bunits\b|\bquantity\b|\bface\b|\bnumber of\b"), ("date", r"\bdate\b|\bacquired\b"), ("pct", r"%|percent")]
+       ("foot", r"footnote"), ("qty", r"units?\s*/\s*commitment"), ("total", r"^\s*total\b(?![^|]*\b(?:undrawn|unfunded)\b)[^|]*\bcommitments?\b"), ("funded", r"(?<!un)funded\s+commitment|(?<!un)drawn\s+commitments?|\bless\s*:?\s*drawn\b"), ("commitment", r"unfunded|commitment|undrawn"), ("qty", r"\bpar\s+values?\b|\bprincipal\s+amount\b"), ("value", r"\b(fair|market)?\s*value\b|\bFV\b"), ("cost", r"\bcost\b"), ("qty", r"\bshares\b|\bprincipal\b|\bpar\b|\bunits\b|\bquantity\b|\bface\b|\bnumber of\b"), ("date", r"\bdate\b|\bacquired\b"), ("pct", r"%|percent")]
 HEAD_UNIT = re.compile(r"\(?\$?\s*000[’'`]?s?\)?|thousands|millions|\$\s?m\b", re.I)
 PAGE_UNIT = re.compile(r"(?:\bin\s|\$\s|expressed in\s|amounts?\s|value\s|cost\s)[^.<]{0,40}?(thousands|millions|\$\s?000[’'`]?s?)\b", re.I)
 LEADER = re.compile(r"(?:\.\s?){4,}")             # dot leaders joining a PDF table's label to its numbers ("Zenith ...... 1992")
@@ -320,6 +320,7 @@ def from_table(t: str, m, key: str, last: list, tree=None):
     r = dict(method="table", name="", qty=None, cost=None, value=None, commitment=None, date="", table=a, row=row, header=" | ".join(c[2] for c in h)[:200] + f" [{src}]", raw=" | ".join(c[2] for c in g)[:1500], problem="")
     r["name"] = next((c[2] for c in g if re.search(key, c[2], re.I)), "")[:140]
     units, pu = {}, page_unit(t, a)
+    unnamed = []                                # labels of header columns the code could not name that hold an amount of this row
     for ci, c in enumerate(g):
         if re.search(key, c[2], re.I):
             continue
@@ -334,6 +335,8 @@ def from_table(t: str, m, key: str, last: list, tree=None):
         elif v and name in ("qty", "cost", "value", "commitment") and r[name] is None:
             r[name] = float(v[1].replace(",", "")) * (-1 if neg else 1)
             units[name] = target[3]
+        elif v and name is None and amount_cell(c[2]) and target[4].strip():
+            unnamed.append(target[4].strip())
     pos_read = {k: r[k] for k in ("qty", "cost", "value", "commitment")}       # reading 1: by column position
     # Amounts sit at the end of a schedule row in the order of the last header columns (par, cost, fair value, % of net
     # assets). When the row ends with as many amount cells as the header ends with amount columns, pair them from the right:
@@ -404,6 +407,10 @@ def from_table(t: str, m, key: str, last: list, tree=None):
     if cost and r["cost"] is None:
         r["cost"] = float(cost[1].replace(",", ""))
         units["cost"] = units.get("value") or (None, "")
+    if not r["problem"] and r["value"] is None and r["commitment"] is None and unnamed:
+        # no value was read, yet an amount sits under a header the code cannot name ("FV of Investment" before FV was a
+        # name of the value column): that amount may be the value. Held back with the header, never dropped in silence.
+        r["problem"] = "no value read; an amount sits in a column the code could not name: " + "; ".join(dict.fromkeys(unnamed))[:150]
     f = [u[0] for k, u in units.items() if k != "qty" and u and u[0]]
     if f:
         r["unit_factor"], r["unit"] = f[0], next(u[1] for k, u in units.items() if k != "qty" and u and u[0])
@@ -411,6 +418,13 @@ def from_table(t: str, m, key: str, last: list, tree=None):
         r["unit_factor"], r["unit"] = pu
     elif "$" in r["header"] and not re.search(r"\b000|thousand|million", r["header"], re.I):
         r["unit_factor"], r["unit"] = 1, "dollars, $ in the column header"
+    elif not re.search(r"\b000|thousand|million", r["header"], re.I) and any(
+            not re.search(key, c[2], re.I) and ((c[2].strip() == "$" and ci + 1 < len(g) and NUMBER.match(g[ci + 1][2]))
+                                                or (c[2].lstrip().startswith("$") and NUMBER.match(c[2])))
+            for ci, c in enumerate(g)):
+        # no scale words in the header or above the table (those are read first), and the row prints $ with its amounts
+        # ("$ | 20,624,260", "$20,142,987"): the amounts are in dollars
+        r["unit_factor"], r["unit"] = 1, "dollars, $ printed with the amounts of the row"
     else:
         r["unit_factor"], r["unit"] = 1, "no unit printed; dollars"
     q = units.get("qty")
@@ -691,7 +705,7 @@ def sentence(t: str, m) -> str:
     return (left + " " + right).strip()[:1500]
 
 
-CACHE_V = "px13-ec32-sentence-per-paragraph"    # cache version key (a stored value, not a module name): bump when a reader changes, so cached rows of older code are not reused
+CACHE_V = "px15-dollar-in-row"    # cache version key (a stored value, not a module name): bump when a reader changes, so cached rows of older code are not reused
 RECOVER = ("no column header found", "amount cells at the end of the row but", "no number under a known column")
 
 
