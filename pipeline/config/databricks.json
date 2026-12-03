@@ -1,8 +1,6 @@
 {
  "_note": "Assumptions only, each stated in the reference methods. Every data value is read from CSV files. Nothing here is a model result.",
  "name": "Databricks",
- "countries": ["US"],
- "states": ["US/DE", "US/CA"],
  "fy_end_month": 1,
  "as_of": "2026-11-02",
  "fit_start": "2025-01-31",

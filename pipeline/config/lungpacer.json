@@ -4,8 +4,6 @@
  "health_plan": "501",
  "k401_plan": "001",
  "name": "Lungpacer",
- "countries": ["US", "CA"],
- "states": ["CA/BC", "US/DE", "US/PA"],
  "company": {
   "cik": "0001708893",
   "match": "LUNGPACER",
