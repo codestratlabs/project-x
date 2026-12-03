@@ -2,7 +2,7 @@
 PDF, text). Each file is downloaded once into <PX_GOV_CACHE>/bulk/ and kept ttl_days (shared by every company), then
 scanned: a row (or a PDF page line) is kept when it holds the company's name.
 
-A spec: {"title", "hosts", "files": [{"url", "format": csv|tsv|xlsx|zip|json|pdf|txt, "ttl_days": 30, "max_mb": 200,
+A spec: {"title", "hosts", "files": [{"url", "format": csv|tsv|xlsx|zip|json|pdf|txt, "ttl_days": 30, "max_mb": 50,
 "encoding": "utf-8"}]}
 """
 from __future__ import annotations
@@ -21,8 +21,12 @@ SPECS = json.loads((HERE / "specs" / "bulk.json").read_text(encoding="utf-8"))
 MAX_ROWS = 500
 
 
-def rows_csv(text: str, delim: str = ","):
-    rd = csv.reader(io.StringIO(text), delimiter=delim)
+MAX_MB = 50          # never more than this per file on this machine (a spec may ask for less)
+
+
+def rows_csv(text, delim: str = ","):
+    """text: a str or an open text stream (big files and zip members are read as a stream, not into memory)."""
+    rd = csv.reader(io.StringIO(text) if isinstance(text, str) else text, delimiter=delim)
     head = next(rd, None) or []
     for row in rd:
         yield dict(zip(head, row)) if head and len(head) >= len(row) else {"row": row}
@@ -52,11 +56,11 @@ def rows_pdf(path: Path):
 
 def rows_of(path: Path, fmt: str, enc: str):
     if fmt in ("csv", "tsv", "txt"):
-        text = path.read_bytes().decode(enc, "replace")
-        if fmt == "txt":
-            yield from ({"line": ln} for ln in text.splitlines() if ln.strip())
-        else:
-            yield from rows_csv(text, "\t" if fmt == "tsv" else ",")
+        with open(path, encoding=enc, errors="replace", newline="") as fh:
+            if fmt == "txt":
+                yield from ({"line": ln.rstrip("\r\n")} for ln in fh if ln.strip())
+            else:
+                yield from rows_csv(fh, "\t" if fmt == "tsv" else ",")
     elif fmt == "xlsx":
         yield from rows_xlsx(path)
     elif fmt == "pdf":
@@ -70,10 +74,10 @@ def rows_of(path: Path, fmt: str, enc: str):
             for name in z.namelist():
                 low = name.lower()
                 if low.endswith((".csv", ".txt", ".tsv")):
-                    text = z.read(name).decode(enc, "replace")
-                    for r in (rows_csv(text, "\t" if low.endswith(".tsv") else ",") if not low.endswith(".txt")
-                              else ({"line": ln} for ln in text.splitlines() if ln.strip())):
-                        yield {"file": name, **r}
+                    with io.TextIOWrapper(z.open(name), encoding=enc, errors="replace", newline="") as fh:
+                        for r in (rows_csv(fh, "\t" if low.endswith(".tsv") else ",") if not low.endswith(".txt")
+                                  else ({"line": ln.rstrip("\r\n")} for ln in fh if ln.strip())):
+                            yield {"file": name, **r}
 
 
 def resolve(files: list, http, spec_id: str, out: Outcome) -> list:
@@ -85,6 +89,10 @@ def resolve(files: list, http, spec_id: str, out: Outcome) -> list:
     for f in files:
         if "from_page" not in f:
             res.append(f)
+            continue
+        if not http.allowed(f["from_page"]):
+            out.statuses.append(999)
+            out.note = (out.note + "; " if out.note else "") + f"robots.txt disallows {f['from_page']}"
             continue
         r = http.request("GET", f["from_page"], label=f"bulk {spec_id} links", cache_ok=False)
         out.requests += 1
@@ -108,7 +116,12 @@ def run_spec(spec_id: str, ctx) -> Outcome:
     for f in resolve(spec["files"], http, spec_id, out):
         url, fmt = f["url"], f["format"]
         dest = CACHE / "bulk" / spec_id / (hashlib.sha1(url.encode()).hexdigest()[:16] + "." + fmt)
-        path, why = http.download(url, dest, ttl_days=f.get("ttl_days", 30), max_bytes=int(f.get("max_mb", 200) * 1e6),
+        if not http.allowed(url):
+            out.statuses.append(999)
+            out.note = (out.note + "; " if out.note else "") + f"robots.txt disallows {url}"
+            continue
+        mb = min(float(f.get("max_mb", MAX_MB)), MAX_MB)
+        path, why = http.download(url, dest, ttl_days=f.get("ttl_days", 30), max_bytes=int(mb * 1e6),
                                   label=f"bulk {spec_id}")
         out.requests += 1
         out.first_url = out.first_url or url
@@ -131,4 +144,6 @@ def run_spec(spec_id: str, ctx) -> Outcome:
                     break
         except Exception as e:                                        # a malformed file is reported, not fatal
             out.note = (out.note + "; " if out.note else "") + f"{Path(url).name}: {type(e).__name__}: {str(e)[:80]}"
+    if out.statuses and all(s == 999 for s in out.statuses):
+        out.status = "robots.txt"
     return finish(out)

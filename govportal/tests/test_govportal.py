@@ -269,4 +269,158 @@ try:
 finally:
     _core.fv = _saved
 print("\n".join(fails3) if fails3 else "isolation checks passed")
-sys.exit(1 if (fails or fails2 or fails3) else 0)
+
+# ---------------------------------------------------------------- review fixes (PR #11): each a reviewer's failure case
+import io as _io  # noqa: E402
+import urllib3 as _u3  # noqa: E402
+from govportal import report as _report  # noqa: E402
+from govportal.connectors import form as _form, socrata as _soc  # noqa: E402
+
+fails4 = []
+
+
+def check4(name, got, want):
+    if got != want:
+        fails4.append(f"{name}: got {got!r}, want {want!r}")
+
+
+UA = "project-x-govportal/0.1 (public-records research)"
+R = core.Robots
+eeoc = R("User-agent: *\nDisallow: /admin\n\n# news\n\nDisallow: /newsroom/search\n")       # rules after blank lines
+check4("robots blank lines", R.can_fetch(eeoc, UA, "https://x/newsroom/search?keywords=Kalshi"), False)
+dod = R("User-agent: *\nDisallow: /*/Term/*\n")                                             # wildcard
+check4("robots wildcard", dod.can_fetch(UA, "https://x/Search-Results/Term/2586/Databricks/"), False)
+lng = R("User-agent: *\nAllow: /\nDisallow: /search\n")                                     # longest match wins
+check4("robots longest match", lng.can_fetch(UA, "https://x/search?q=a"), False)
+check4("robots allow elsewhere", lng.can_fetch(UA, "https://x/about"), True)
+bom = R("﻿User-agent: *\nDisallow: /q\n")                                               # BOM before the first line
+check4("robots BOM", bom.can_fetch(UA, "https://x/q?x=1"), False)
+dol = R("User-agent: *\nDisallow: /*.pdf$\n")
+check4("robots $ end", (dol.can_fetch(UA, "https://x/a.pdf"), dol.can_fetch(UA, "https://x/a.pdf?x")), (False, True))
+own = R("User-agent: project-x-govportal\nDisallow: /\n\nUser-agent: *\nAllow: /\n")         # our own group first
+check4("robots own group", own.can_fetch(UA, "https://x/a"), False)
+check4("robots crawl-delay", R("User-agent: *\nCrawl-delay: 10\n").delay(UA), 10.0)
+
+
+class _Sess:
+    """A requests.Session stand-in: answers by URL part, or raises while the body is read."""
+    def __init__(self, answers):
+        self.answers, self.calls = answers, []
+
+    def request(self, method, url, **kw):
+        self.calls.append(url)
+        for k, v in self.answers.items():
+            if k in url:
+                return v(url) if callable(v) else v
+        return _Raw(404, b"")
+
+
+class _Raw:
+    def __init__(self, status, body=b"", exc=None):
+        self.status_code, self.headers, self._b, self._exc = status, {}, body, exc
+        self.raw = self
+
+    def read(self, n, decode_content=True):
+        if self._exc:
+            raise self._exc
+        return self._b
+
+    def close(self):
+        pass
+
+
+def _http(answers, disabled=()):
+    stt = json.loads(json.dumps(st))
+    stt["http"]["retries"] = 0
+    stt["disabled_hosts"] = list(disabled)
+    h = core.Http(stt, use_cache=False)
+    h.s = _Sess(answers)
+    return h
+
+
+h = _http({"robots.txt": _Raw(503)})                                                         # unreachable robots.txt
+check4("robots unreachable -> disallow", h.allowed("https://wa.test/search?q=x"), False)
+h = _http({"robots.txt": _Raw(200, b"User-agent: *\nCrawl-delay: 7\n")})
+h.allowed("https://slow.test/a")
+check4("crawl-delay becomes the gap", h._gap("slow.test"), 7.0)
+h = _http({"/data": _Raw(200, exc=_u3.exceptions.ProtocolError("Connection broken: IncompleteRead"))})
+r = h.request("GET", "https://api.test/data")                                               # error while reading the body
+check4("body-read error caught", (r.status, bool(r.error), len(h.log)), (0, True, 1))
+h = _http({}, disabled=["api.usaspending.gov"])
+r = h.request("GET", "https://api.usaspending.gov/x")
+check4("disabled host never called", (r.status, h.s.calls), (0, []))
+
+# look-alike screen on whole records
+co3 = Company("horizon3_ai", "Horizon3 AI", re.compile(r"horizon ?3", re.I), ["Horizon3 AI", "Horizon3"], {"lei": []},
+              ["Horizon3 Investment Management LLP"])
+page = {"match": "page mention", "matched": "HORIZON3", "raw": None,
+        "title": "Registered adviser HORIZON3 INVESTMENT MANAGEMENT LLP, London"}
+check4("page record look-alike", core.set_aside_record(page, co3).startswith("look-alike"), True)
+db = Company("databricks", "Databricks", re.compile(r"databricks", re.I), ["Databricks"], {}, [])
+own_tm = {"match": "name match", "matched": "Databricks® Data Intelligence Platform subscription",
+          "raw": {"vendor_name": "DATABRICKS INC", "description": "Databricks® Data Intelligence Platform subscription"}}
+check4("own trademarked product kept", core.set_aside_record(own_tm, db), "")
+only_tm = {"match": "page mention", "matched": "Arize", "raw": None, "title": "Buy Arize® products for cards"}
+ar = Company("arize_ai", "Arize", re.compile(r"\barize\b", re.I), ["Arize"], {}, [])
+check4("brand-only page set aside", core.set_aside_record(only_tm, ar).startswith("trademark"), True)
+
+# identity: a look-alike's identifier is never adopted
+rest.SPECS["t_lei3"] = {"title": "t", "hosts": [], "requests": [
+    {"url": "https://x.test/lei3?q={term}", "items": "data", "title": "attributes.name", "id": "id", "provides": {"lei": "id"}}]}
+http3 = FakeHttp({"x.test/lei3": (200, {"data": [{"id": "LEI_OTHER", "attributes": {"name": "HORIZON3 INVESTMENT MANAGEMENT LLP"}},
+                                                 {"id": "LEI_OWN", "attributes": {"name": "Horizon3 AI, Inc."}}]})})
+rest.run_spec("t_lei3", Ctx(http3, co3))
+check4("identity skips look-alike", co3.ids["lei"], ["LEI_OWN"])
+del rest.SPECS["t_lei3"]
+
+# echo check: a failed control search reads nothing
+html.SPECS["t_echo"] = {"title": "t", "hosts": [], "url": "https://s.test/search?q={term}"}
+http4 = FakeHttp({"zq": (503, b"down"), "s.test/search": (200, b"<p>Results for Databricks</p><p>No records found for Databricks</p>")})
+o = html.run_spec("t_echo", Ctx(http4, db))
+check4("failed control -> no data", (o.status != "data", len(o.records)), (True, 0))
+del html.SPECS["t_echo"]
+
+# workbook cells: control characters and formulas
+import openpyxl as _ox  # noqa: E402
+wb = _ox.Workbook()
+_report._sheet(wb.active, ["title", "matched"], [{"title": "DATABRICKS INC\x02 contract", "matched": "=Kalshi&page=2 Results"}])
+c1, c2 = wb.active["A2"], wb.active["B2"]
+check4("control char removed", "\x02" in c1.value, False)
+check4("formula text kept as text", c2.data_type, "s")
+buf = _io.BytesIO()
+wb.save(buf)                                                                                  # saves without error
+
+# config: countries as a string, numeric CIK
+from govportal import __main__ as _gm  # noqa: E402
+with tempfile.TemporaryDirectory() as td:
+    cfgp = Path(td) / "acme.json"
+    cfgp.write_text(json.dumps({"name": "Acme", "countries": "US,CA", "company": {"cik": 1806928, "ein": 832967353}}))
+    os.environ["PX_CONFIG_FILE"], os.environ["PX_CONFIG_FOR"] = str(cfgp), "acme"
+    try:
+        class _A:
+            company, card, country, all_countries = "acme", None, None, False
+        check4("countries string", _gm.location_of(_A())["countries"], ["US", "CA"])
+        cco = core.load_company("acme")
+        check4("numeric cik/ein", (cco.ids["cik"], cco.ids["ein"]), (["1806928"], ["832967353"]))
+        check4("config for another company ignored", core.px.config_path("kalshi").name, "kalshi.json")
+    finally:
+        os.environ.pop("PX_CONFIG_FILE", None)
+        os.environ.pop("PX_CONFIG_FOR", None)
+
+# catalog: a failed page is not cached as the catalog
+with tempfile.TemporaryDirectory() as td:
+    saved_cache, _soc.CACHE = _soc.CACHE, Path(td)
+
+    class _CatHttp(FakeHttp):
+        use_cache = True
+    pages = {"offset=0": (200, {"results": [{"resource": {"id": f"d{i}", "name": "x"}} for i in range(100)]}),
+             "offset=100": (503, b"")}
+    try:
+        got = _soc.catalog(_CatHttp(pages), "data.test", st)
+        check4("partial catalog read", len(got), 100)
+        check4("partial catalog not cached", (Path(td) / "socrata_catalog" / "data.test.json").exists(), False)
+    finally:
+        _soc.CACHE = saved_cache
+
+print("\n".join(fails4) if fails4 else "review-fix checks passed")
+sys.exit(1 if (fails or fails2 or fails3 or fails4) else 0)

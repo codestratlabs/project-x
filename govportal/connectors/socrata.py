@@ -13,7 +13,7 @@ import re
 import time
 
 from . import Outcome, finish, record
-from ..core import CACHE, judge, key, q
+from ..core import CACHE, judge, key, q, read_cache_json, write_cache_json
 
 NAME_COL = re.compile(r"vendor|payee|supplier|contractor|compan|business|corporat|entity|firm|organi[sz]ation|employer|"
                       r"recipient|grantee|awardee|licensee|applicant|owner|registrant|lobby|client|bidder|merchant|"
@@ -26,15 +26,18 @@ SUBJECT = re.compile(r"payment|vendor|contract|procure|purchas|spend|expend|chec
 
 def catalog(http, domain: str, settings: dict) -> list:
     f = CACHE / "socrata_catalog" / f"{domain}.json"
-    ttl = settings["socrata"]["catalog_ttl_days"] * 86400
-    if f.exists() and time.time() - f.stat().st_mtime < ttl:
-        return json.loads(f.read_text(encoding="utf-8"))
-    out, pages = [], settings["socrata"]["catalog_pages"]
+    cached = read_cache_json(f, settings["socrata"]["catalog_ttl_days"] * 86400, http.use_cache)
+    if cached is not None:
+        return cached
+    out, pages, complete = [], settings["socrata"]["catalog_pages"], True
     for p in range(pages):              # without domains= the catalog lists every Socrata portal's data sets
         r = http.request("GET", f"https://{domain}/api/catalog/v1?domains={domain}&search_context={domain}"
                                 f"&only=datasets&limit=100&offset={p * 100}", label="socrata catalog", cache_ok=False)
         d = r.json() if r.ok else None
-        res = (d or {}).get("results") or []
+        if d is None:                       # a failed page: use what was read, but do not cache it as the catalog
+            complete = False
+            break
+        res = d.get("results") or []
         for x in res:
             rs, cl = x.get("resource", {}), x.get("classification", {})
             out.append({"id": rs.get("id"), "name": rs.get("name", ""), "desc": (rs.get("description") or "")[:300],
@@ -42,9 +45,8 @@ def catalog(http, domain: str, settings: dict) -> list:
                         "cat": cl.get("domain_category") or "", "views": (rs.get("page_views") or {}).get("page_views_total", 0)})
         if len(res) < 100:
             break
-    if out:
-        f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(json.dumps(out), encoding="utf-8")
+    if out and complete:
+        write_cache_json(f, out)
     return out
 
 

@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -58,9 +59,11 @@ def location_of(a) -> dict | None:
         return {"countries": cs, "states": [], "source": "--country", "detail": []}
     cfg = json.loads(px.config_path(a.company).read_text(encoding="utf-8")) if px.config_path(a.company).exists() else {}
     if cfg.get("countries"):
-        return {"countries": [c.upper() for c in cfg["countries"]], "states": cfg.get("states", []), "source": "company config",
-                "detail": []}
-    cik = (cfg.get("company") or {}).get("cik", "")
+        cs = cfg["countries"]
+        cs = re.split(r"[,;\s]+", cs) if isinstance(cs, str) else cs          # "US,CA" or ["US", "CA"]
+        return {"countries": [str(c).strip().upper() for c in cs if str(c).strip()], "states": cfg.get("states", []),
+                "source": "company config", "detail": []}
+    cik = str((cfg.get("company") or {}).get("cik") or "")
     loc = company_location(cik, a.card) if cik else {"countries": []}
     if loc["countries"]:
         return loc
@@ -155,6 +158,7 @@ def main(argv=None) -> int:
     if getattr(a, "config", None):                      # one JSON for every step (pipeline/paths.py reads it)
         import os
         os.environ["PX_CONFIG_FILE"] = str(Path(a.config).resolve())
+        os.environ["PX_CONFIG_FOR"] = a.company
     return a.fn(a)
 
 

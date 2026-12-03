@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 
 from .connectors import Outcome, bulk, ckan, form, html, legistar, ods, rest, socrata
-from .core import HERE, Company, Http, load_company, load_settings, set_aside
+from .core import HERE, Company, Http, load_company, load_settings, set_aside_record
 
 SITES_FILE = HERE / "sites.json"
 OVERRIDES = json.loads((HERE / "specs" / "overrides.json").read_text(encoding="utf-8"))   # host -> connector, reason
@@ -127,7 +127,7 @@ def screen(o: Outcome, co) -> Outcome:
     for r in o.records:
         if r["match"] == "id match":
             continue
-        why = set_aside(r["matched"] or r["title"], co)
+        why = set_aside_record(r, co)
         if why:
             r["match"], r["set_aside"] = "look-alike", why
             n += 1

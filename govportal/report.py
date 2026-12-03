@@ -13,10 +13,33 @@ from __future__ import annotations
 
 import csv
 import json
+import os
+import re
 from collections import Counter
 from pathlib import Path
 
 from .core import px, redact, switch_state
+
+def _bad():
+    """The main pipeline's own rule for text that cannot go into a workbook (findings_excel.BAD: control characters,
+    lone surrogates), imported through mainlib; a fallback with the same characters if that is unavailable."""
+    try:
+        from . import mainlib
+        rx = getattr(mainlib.load("findings_excel"), "BAD", None)
+        if rx is not None:
+            return rx
+    except Exception:                       # noqa: BLE001  isolation: never stops govportal
+        pass
+    return re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\ud800-\udfff\ufffe\uffff]")
+
+
+BAD = _bad()
+
+
+def clean(v):
+    """A value as it can be written to CSV and to a workbook cell (portal text is data, never markup)."""
+    return BAD.sub(" ", v) if isinstance(v, str) else v
+
 
 STATUS_ORDER = ["data", "no data", "blocked", "unreachable", "needs key", "needs identifier", "no API", "robots.txt",
                 "error", "manual", "skip", "other country"]
@@ -52,6 +75,8 @@ def rows(res: dict) -> tuple[list, list]:
             recs.append({"host": ", ".join(sorted(hosts)), "connector": conn, "source": r["source"], "match": r["match"],
                          "set_aside": r.get("set_aside", ""), "title": r["title"], "id": r["id"], "date": r["date"], "link": r["link"], "matched": r["matched"],
                          "request_url": redact(r["url"]), "raw": r["raw"]})
+    sites = [{k: clean(v) for k, v in x.items()} for x in sites]
+    recs = [{k: (clean(v) if k != "raw" else v) for k, v in x.items()} for x in recs]
     sites.sort(key=lambda x: (STATUS_ORDER.index(x["status"]) if x["status"] in STATUS_ORDER else 99, -x["records"], x["host"]))
     return sites, recs
 
@@ -71,7 +96,7 @@ def write(res: dict) -> Path:
         w.writerows(recs)
     with open(d / "records.jsonl", "w", encoding="utf-8") as f:
         for r in recs:
-            f.write(json.dumps(r, ensure_ascii=False, default=str) + "\n")
+            f.write(json.dumps(r, ensure_ascii=True, default=str) + "\n")
     with open(d / "requests.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, ["method", "url", "status", "bytes", "ms", "cache", "label", "error"])
         w.writeheader()
@@ -87,7 +112,7 @@ def write(res: dict) -> Path:
                "by_status": dict(Counter(s["status"] for s in sites)),
                "by_connector": {c: dict(Counter(s["status"] for s in sites if s["connector"] == c))
                                 for c in sorted({s["connector"] for s in sites})},
-               "switch": switch_state(res["settings"])}
+               "switch": switch_state(res["settings"]), "run_id": os.environ.get("PX_GOV_RUN_ID", "")}
     (d / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
     xlsx(d / f"{co.name.replace(' ', '_')}_gov_portals.xlsx", summary, sites, recs, res["requests"])
     return d
@@ -101,8 +126,11 @@ def _sheet(ws, cols: list, data: list, widths: dict | None = None) -> None:
         c.fill, c.font = PatternFill("solid", fgColor="1F3864"), Font(color="FFFFFF", bold=True)
     fills = {"data": "C6EFCE", "blocked": "FFC7CE", "needs key": "FFF2CC", "needs identifier": "FFF2CC", "error": "FFC7CE"}
     for r in data:
-        ws.append([("" if r.get(c) is None else str(r.get(c))[:32000]) if not isinstance(r.get(c), (int, float)) else r.get(c)
-                   for c in cols])
+        ws.append([clean("" if r.get(c) is None else str(r.get(c))[:32000]) if not isinstance(r.get(c), (int, float))
+                   else r.get(c) for c in cols])
+        for cell in ws[ws.max_row]:          # text such as "=Kalshi&page=2" is text, not a formula (as findings_excel)
+            if isinstance(cell.value, str) and cell.value.startswith("="):
+                cell.data_type = "s"
         st = r.get("status")
         if st in fills and "status" in cols:
             ws.cell(ws.max_row, cols.index("status") + 1).fill = PatternFill("solid", fgColor=fills[st])
@@ -153,5 +181,7 @@ def add_to_workbook(workbook: Path, co: str) -> int:
     with_data = [s for s in sites if s["status"] == "data"]
     _sheet(wb.create_sheet("Gov portals"), SITE_COLS, with_data, W)
     _sheet(wb.create_sheet("Gov portal records"), REC_COLS, recs, W)
-    wb.save(workbook)
+    tmp = Path(workbook).with_name(f".{Path(workbook).name}.{os.getpid()}.tmp")
+    wb.save(tmp)                             # the findings workbook is replaced whole: never left half written
+    os.replace(tmp, workbook)
     return len(recs)

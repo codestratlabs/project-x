@@ -74,14 +74,14 @@
     "url": "https://canadabuys.canada.ca/opendata/pub/2026-2027-contractHistory-contratsOctroyes.csv",
     "format": "csv",
     "ttl_days": 7,
-    "max_mb": 60,
+    "max_mb": 50,
     "encoding": "utf-8-sig"
    },
    {
     "url": "https://canadabuys.canada.ca/opendata/pub/2026-2027-awardNotice-avisAttribution.csv",
     "format": "csv",
     "ttl_days": 7,
-    "max_mb": 60,
+    "max_mb": 50,
     "encoding": "utf-8-sig"
    }
   ]

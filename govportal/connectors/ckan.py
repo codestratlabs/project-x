@@ -11,7 +11,7 @@ import json
 import time
 
 from . import Outcome, finish, record
-from ..core import CACHE, HERE, judge, q
+from ..core import CACHE, HERE, judge, q, read_cache_json, write_cache_json
 
 SPECS = json.loads((HERE / "specs" / "ckan.json").read_text(encoding="utf-8"))
 SUBJECTS = ["vendor", "payments", "contract", "procurement", "business", "corporation", "grant", "license", "lobbying"]
@@ -23,21 +23,25 @@ def api_root(host: str) -> str:
 
 def tables(http, host: str, settings: dict) -> list:
     f = CACHE / "ckan_tables" / f"{host}.json"
-    if f.exists() and time.time() - f.stat().st_mtime < settings["socrata"]["catalog_ttl_days"] * 86400:
-        return json.loads(f.read_text(encoding="utf-8"))
-    out, seen = [], set()
+    cached = read_cache_json(f, settings["socrata"]["catalog_ttl_days"] * 86400, http.use_cache)
+    if cached is not None:
+        return cached
+    out, seen, complete = [], set(), True
     for word in SUBJECTS:                        # one search per word: some portals do not take OR in q
         r = http.request("GET", f"{api_root(host)}/package_search?q={q(word)}&rows=100", label="ckan catalog",
                          cache_ok=False)
-        res = ((r.json() or {}).get("result") or {}).get("results") or [] if r.ok else []
+        d = r.json() if r.ok else None
+        if d is None:                       # a failed search: not cached as the table list
+            complete = False
+            continue
+        res = (d.get("result") or {}).get("results") or [] if isinstance(d, dict) else []
         for p in res:
             for rs in p.get("resources") or []:
                 if rs.get("datastore_active") and rs["id"] not in seen:
                     seen.add(rs["id"])
                     out.append({"id": rs["id"], "name": f"{p.get('title') or p.get('name')}: {rs.get('name') or ''}"})
-    if out:
-        f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(json.dumps(out), encoding="utf-8")
+    if out and complete:
+        write_cache_json(f, out)
     return out
 
 

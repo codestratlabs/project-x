@@ -42,7 +42,7 @@
  },
  "user_agent": "project-x-govportal/0.1 (public-records research)",
  "bulk": {
-  "default_max_mb": 200,
+  "default_max_mb": 50,
   "default_ttl_days": 30
  }
 }

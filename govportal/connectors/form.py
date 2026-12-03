@@ -84,6 +84,8 @@ def submit(spec: dict, term: str, http, label: str):
     data.update(spec.get("submit", {}))
     action = urljoin(spec["form_url"], f["attrs"].get("action") or spec["form_url"])
     method = (spec.get("method") or f["attrs"].get("method") or "post").lower()
+    if not http.allowed(action):                       # the URL the form posts to, not only the form page
+        return page, "robots.txt disallows the form's action URL"
     if method == "get":
         r = http.request("GET", action + ("&" if "?" in action else "?") + urlencode(data), label=label, cache_ok=False)
     else:
@@ -104,9 +106,12 @@ def run_spec(spec_id: str, ctx) -> Outcome:
     out.requests += 2
     out.statuses.append(cr.status)
     if err:
-        out.status, out.note = "error", err
+        out.status, out.note = ("robots.txt" if err.startswith("robots.txt") else "error"), err
         return out
-    echo = len(re.findall(re.escape(tok), page_text(cr.text), re.I)) if cr.ok else 0
+    if not cr.ok:                      # without the control page an echo of the query cannot be told from results
+        out.note = (out.note + "; " if out.note else "") + f"control search failed (HTTP {cr.status}): not read"
+        return finish(out)
+    echo = len(re.findall(re.escape(tok), page_text(cr.text), re.I))
     for term in co.terms:
         r, err = submit(spec, term, http, f"form {spec_id}")
         out.requests += 2

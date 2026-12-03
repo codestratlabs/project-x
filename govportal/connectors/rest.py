@@ -27,7 +27,7 @@ import re
 import xml.etree.ElementTree as ET
 
 from . import Outcome, finish, record
-from ..core import HERE, dig, judge, key, q, starts_with_name
+from ..core import HERE, dig, judge, key, q, set_aside_record, starts_with_name
 
 SPECS = json.loads((HERE / "specs" / "rest.json").read_text(encoding="utf-8"))
 PH = re.compile(r"\{(term|TERM|cik|cik10|ein|uei|lei|key|ids)\}")
@@ -246,13 +246,14 @@ def keep(rq: dict, items: list, url: str, co, out: Outcome, spec: dict) -> None:
         if not how:
             continue
         link = efts_link(it) if rq.get("link_fn") == "efts" else fill_link(rq.get("link", ""), it)
-        out.records.append(record(title=first(it, rq.get("title", "")) or txt, rid=first(it, rq.get("id", "")),
-                                  date=first(it, rq.get("date", "")), link=link,
-                                  match=how, matched=txt, source=rq.get("label") or spec.get("title", ""), url=url,
-                                  raw=it))
-        for idk, path in (rq.get("provides") or {}).items():   # identifiers only from the company's own record
-            v = first(it, path)
-            own = how == "id match" or (how == "name match" and starts_with_name(first(it, rq.get("title", "")), co))
+        rec = record(title=first(it, rq.get("title", "")) or txt, rid=first(it, rq.get("id", "")),
+                     date=first(it, rq.get("date", "")), link=link,
+                     match=how, matched=txt, source=rq.get("label") or spec.get("title", ""), url=url, raw=it)
+        out.records.append(rec)
+        for idk, path in (rq.get("provides") or {}).items():   # identifiers only from the company's own record:
+            v = first(it, path)                                 # never from a look-alike (main pipeline's rules)
+            own = how == "id match" or (how == "name match" and starts_with_name(first(it, rq.get("title", "")), co)
+                                        and not set_aside_record(rec, co))
             if v and own:
                 vals = co.ids.setdefault(idk, [])
                 v = re.sub(r"[^0-9A-Za-z]", "", str(v)) if idk == "ein" else str(v)

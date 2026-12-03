@@ -92,7 +92,10 @@ def search_one(tpl: str, spec: dict, spec_id: str, http, co, out: Outcome) -> No
     cr = http.request("GET", tpl.replace("{term}", q(tok)), label=f"html {spec_id} control", cache_ok=False)
     out.requests += 1
     out.statuses.append(cr.status)
-    echo = len(re.findall(re.escape(tok), page_text(cr.text), re.I)) if cr.ok else 0
+    if not cr.ok:                      # without the control page an echo of the query cannot be told from results
+        out.note = (out.note + "; " if out.note else "") + f"control search failed (HTTP {cr.status}): not read"
+        return 
+    echo = len(re.findall(re.escape(tok), page_text(cr.text), re.I))
     for term in co.terms:
         url = tpl.replace("{term}", q(term))
         r = http.request("GET", url, label=f"html {spec_id}")
