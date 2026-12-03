@@ -1,0 +1,381 @@
+{
+ "oh_warn": {
+  "title": "Ohio WARN notices (yearly CSV)",
+  "hosts": [
+   "jfs.ohio.gov"
+  ],
+  "files": [
+   {
+    "from_page": "https://jfs.ohio.gov/job-workforce-services/job-programs-and-services/submit-a-warn-notice/current-public-notices-of-layoffs-and-closures",
+    "link_pattern": "\\.csv(\\?|$)",
+    "format": "csv",
+    "ttl_days": 7,
+    "max_mb": 20,
+    "max_links": 6,
+    "note": "page answered 404 to the connector on 2026-12-03: address to recheck"
+   }
+  ]
+ },
+ "md_gaming_lists": {
+  "title": "Maryland Lottery and Gaming licensee lists (PDF)",
+  "hosts": [
+   "mdgaming.com"
+  ],
+  "files": [
+   {
+    "from_page": "https://www.mdgaming.com/licensing/gaming-contractors/",
+    "link_pattern": "\\.pdf(\\?|$)",
+    "format": "pdf",
+    "ttl_days": 14,
+    "max_mb": 20,
+    "max_links": 6
+   },
+   {
+    "from_page": "https://www.mdgaming.com/licensing/gaming-manufacturers/",
+    "link_pattern": "\\.pdf(\\?|$)",
+    "format": "pdf",
+    "ttl_days": 14,
+    "max_mb": 20,
+    "max_links": 6
+   },
+   {
+    "from_page": "https://www.mdgaming.com/licensing/vendors/",
+    "link_pattern": "\\.pdf(\\?|$)",
+    "format": "pdf",
+    "ttl_days": 14,
+    "max_mb": 20,
+    "max_links": 6
+   }
+  ]
+ },
+ "nj_warn": {
+  "title": "New Jersey WARN notice archives (yearly PDF)",
+  "hosts": [
+   "nj.gov"
+  ],
+  "files": [
+   {
+    "from_page": "https://www.nj.gov/labor/business-services/layoffs-and-closing/file-warn-notice/",
+    "link_pattern": "WARN[_ %20]*Notice[_ %20]*Archive\\.pdf",
+    "format": "pdf",
+    "ttl_days": 7,
+    "max_mb": 30,
+    "max_links": 12
+   }
+  ]
+ },
+ "canadabuys": {
+  "title": "CanadaBuys contract history and award notices (CSV)",
+  "hosts": [
+   "canadabuys.canada.ca"
+  ],
+  "files": [
+   {
+    "url": "https://canadabuys.canada.ca/opendata/pub/2026-2027-contractHistory-contratsOctroyes.csv",
+    "format": "csv",
+    "ttl_days": 7,
+    "max_mb": 60,
+    "encoding": "utf-8-sig"
+   },
+   {
+    "url": "https://canadabuys.canada.ca/opendata/pub/2026-2027-awardNotice-avisAttribution.csv",
+    "format": "csv",
+    "ttl_days": 7,
+    "max_mb": 60,
+    "encoding": "utf-8-sig"
+   }
+  ]
+ },
+ "ca_warn": {
+  "title": "California WARN reports (EDD)",
+  "hosts": [
+   "edd.ca.gov"
+  ],
+  "files": [
+   {
+    "url": "https://edd.ca.gov/siteassets/files/jobs_and_training/warn/warn_report1.xlsx",
+    "format": "xlsx",
+    "ttl_days": 7,
+    "max_mb": 10
+   },
+   {
+    "from_page": "https://edd.ca.gov/en/jobs_and_training/Layoff_Services_WARN/",
+    "link_pattern": "warn.*report.*\\.pdf",
+    "format": "pdf",
+    "ttl_days": 30,
+    "max_mb": 20,
+    "max_links": 12
+   }
+  ]
+ },
+ "exim": {
+  "title": "EXIM Bank authorizations since FY2007 (CSV)",
+  "hosts": [
+   "exim.gov"
+  ],
+  "files": [
+   {
+    "url": "https://img.exim.gov/s3fs-public/dataset/vbhv-d8am/data-gov_fy26-q3.csv",
+    "format": "csv",
+    "ttl_days": 30,
+    "max_mb": 40,
+    "note": "file name changes each quarter (data-gov_fy{YY}-q{N}.csv): update when a new quarter appears"
+   }
+  ]
+ },
+ "msha_operators": {
+  "title": "MSHA mine controllers and operators history",
+  "hosts": [
+   "msha.gov"
+  ],
+  "files": [
+   {
+    "url": "https://arlweb.msha.gov/OpenGovernmentData/DataSets/ControllerOperatorHistory.zip",
+    "format": "zip",
+    "ttl_days": 14,
+    "max_mb": 20,
+    "encoding": "latin-1"
+   }
+  ]
+ },
+ "ia_warn": {
+  "title": "Iowa WARN log (XLSX)",
+  "hosts": [
+   "workforce.iowa.gov"
+  ],
+  "files": [
+   {
+    "url": "https://workforce.iowa.gov/media/1190/download?inline",
+    "format": "xlsx",
+    "ttl_days": 7,
+    "max_mb": 10
+   }
+  ]
+ },
+ "mt_warn": {
+  "title": "Montana WARN notices (XLSX)",
+  "hosts": [
+   "wsd.dli.mt.gov"
+  ],
+  "files": [
+   {
+    "from_page": "https://wsd.dli.mt.gov/wioa/related-links/warn-notice-page",
+    "link_pattern": "\\.xlsx",
+    "format": "xlsx",
+    "ttl_days": 7,
+    "max_mb": 10,
+    "max_links": 2
+   }
+  ]
+ },
+ "cisa_kev": {
+  "title": "CISA known exploited vulnerabilities and Secure by Design pledge signers",
+  "hosts": [
+   "cisa.gov"
+  ],
+  "files": [
+   {
+    "url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+    "format": "json",
+    "ttl_days": 3,
+    "max_mb": 20
+   },
+   {
+    "url": "https://www.cisa.gov/securebydesign/pledge/secure-design-pledge-signers",
+    "format": "txt",
+    "ttl_days": 14,
+    "max_mb": 5
+   }
+  ]
+ },
+ "frb_enforcement": {
+  "title": "Federal Reserve enforcement actions (JSON lists)",
+  "hosts": [
+   "federalreserve.gov"
+  ],
+  "files": [
+   {
+    "url": "https://www.federalreserve.gov/supervisionreg/files/ea-cms-recent.json",
+    "format": "json",
+    "ttl_days": 7,
+    "max_mb": 20,
+    "encoding": "utf-8-sig"
+   },
+   {
+    "url": "https://www.federalreserve.gov/supervisionreg/files/ea-old.json",
+    "format": "json",
+    "ttl_days": 30,
+    "max_mb": 20,
+    "encoding": "utf-8-sig"
+   }
+  ]
+ },
+ "id_warn": {
+  "title": "Idaho WARN notices (PDF)",
+  "hosts": [
+   "labor.idaho.gov"
+  ],
+  "files": [
+   {
+    "from_page": "https://www.labor.idaho.gov/businesses/layoff-assistance/",
+    "link_pattern": "WARN.*\\.pdf",
+    "format": "pdf",
+    "ttl_days": 7,
+    "max_mb": 20,
+    "max_links": 3
+   }
+  ]
+ },
+ "hhs_leie": {
+  "title": "HHS OIG List of Excluded Individuals/Entities (LEIE)",
+  "hosts": [
+   "oig.hhs.gov",
+   "exclusions.oig.hhs.gov"
+  ],
+  "files": [
+   {
+    "url": "https://oig.hhs.gov/exclusions/downloadables/UPDATED.csv",
+    "format": "csv",
+    "ttl_days": 14,
+    "max_mb": 30
+   }
+  ]
+ },
+ "al_warn": {
+  "title": "Alabama WARN list (CSV feed)",
+  "hosts": [
+   "workforce.alabama.gov"
+  ],
+  "files": [
+   {
+    "url": "https://workforce.alabama.gov/documents/warn-list/",
+    "format": "csv",
+    "ttl_days": 7,
+    "max_mb": 10
+   }
+  ]
+ },
+ "co_warn": {
+  "title": "Colorado WARN lists (CDLE, published as Google Sheets)",
+  "hosts": [
+   "cdle.colorado.gov"
+  ],
+  "files": [
+   {
+    "url": "https://docs.google.com/spreadsheets/d/19jmo4Cwj933cmSBKV1t0zZ5O-2H5IpiLIhSH9MF8WF0/export?format=csv&gid=1928499704",
+    "format": "csv",
+    "ttl_days": 7,
+    "max_mb": 10
+   },
+   {
+    "url": "https://docs.google.com/spreadsheets/d/1aFv4ntRhjnTMFKqBnuzbIkExCWgp6vnblYGm_h9GUeI/export?format=csv&gid=879377649",
+    "format": "csv",
+    "ttl_days": 30,
+    "max_mb": 10
+   },
+   {
+    "url": "https://docs.google.com/spreadsheets/d/1tDQPJ8jVqmyGbLYs6hUZiiNQIsablkZyLJt8rLIzanY/export?format=csv&gid=879377649",
+    "format": "csv",
+    "ttl_days": 30,
+    "max_mb": 10
+   }
+  ]
+ },
+ "ar_rns_bulk": {
+  "title": "Argentina Registro Nacional de Sociedades (datos.jus.gob.ar, files under 50 MB)",
+  "hosts": [
+   "argentina.gob.ar"
+  ],
+  "files": [
+   {
+    "url": "https://datos.jus.gob.ar/dataset/ee83de85-4305-4c53-9a9f-fd3d15e42c36/resource/1b5f96fa-9399-4580-b97a-cd2739cfa8cd/download/registro-nacional-sociedades-2020.zip",
+    "format": "zip",
+    "ttl_days": 90,
+    "max_mb": 50
+   },
+   {
+    "url": "https://datos.jus.gob.ar/dataset/ee83de85-4305-4c53-9a9f-fd3d15e42c36/resource/a0301845-8440-4640-9435-9d975b496cac/download/registro-nacional-sociedades-asociaciones-sin-fines-lucro-2026.zip",
+    "format": "zip",
+    "ttl_days": 30,
+    "max_mb": 50
+   }
+  ],
+  "note": "company snapshots 2021-2026 are 50-234 MB (2021 50.3, 2022 51.7, 2023 54.2, 2024 57.5, 2025 112.6, 2026 117.7, 2026 tercer bimestre 233.6 MB) and are left out by the 50 MB rule; the 2020 snapshot (47.1 MB) is the newest company file that fits; non-profit associations 2026 (10.0 MB) included"
+ },
+ "ato_tax_transparency": {
+  "title": "ATO Report of Entity Tax Information (corporate tax transparency, data.gov.au XLSX)",
+  "hosts": [
+   "ato.gov.au"
+  ],
+  "files": [
+   {
+    "from_page": "https://data.gov.au/data/dataset/corporate-transparency",
+    "link_pattern": "corporate-report-of-entity-tax-information\\.xlsx$",
+    "format": "xlsx",
+    "ttl_days": 30,
+    "max_mb": 5,
+    "max_links": 15
+   }
+  ],
+  "note": "one XLSX per income year 2013-14 to 2024-25 (150-290 KB); entities with total income >= AUD 100m"
+ },
+ "dfc_active_projects": {
+  "title": "DFC (former OPIC) active projects (XLSX)",
+  "hosts": [
+   "dfc.gov"
+  ],
+  "files": [
+   {
+    "url": "https://www3.dfc.gov/OPICProjects/Data/ActiveProjects.xlsx",
+    "format": "xlsx",
+    "ttl_days": 30,
+    "max_mb": 5
+   }
+  ],
+  "note": "project names and descriptions only, no separate client column"
+ },
+ "irs_eo_bmf": {
+  "title": "IRS exempt organizations: EO BMF state files, Pub 78, auto-revocation list",
+  "hosts": [
+   "irs.gov"
+  ],
+  "files": [
+   {
+    "from_page": "https://www.irs.gov/charities-non-profits/exempt-organizations-business-master-file-extract-eo-bmf",
+    "link_pattern": "/pub/irs-soi/eo_[a-z]{2}\\.csv$",
+    "format": "csv",
+    "ttl_days": 30,
+    "max_mb": 50,
+    "max_links": 60
+   },
+   {
+    "url": "https://apps.irs.gov/pub/epostcard/data-download-pub78.zip",
+    "format": "zip",
+    "ttl_days": 30,
+    "max_mb": 50
+   },
+   {
+    "url": "https://apps.irs.gov/pub/epostcard/data-download-revocation.zip",
+    "format": "zip",
+    "ttl_days": 30,
+    "max_mb": 50
+   }
+  ],
+  "note": "per-state EO BMF files (largest eo_ca 35.5 MB) instead of the regional eo1-eo4 (eo3 is over 50 MB); 990-N e-Postcard ZIP (93.9 MB) left out by the 50 MB rule; tax-exempt organizations only"
+ },
+ "phmsa_enforcement_cases": {
+  "title": "PHMSA pipeline enforcement cases since 2002 (raw data)",
+  "hosts": [
+   "phmsa.dot.gov"
+  ],
+  "files": [
+   {
+    "url": "https://primis.phmsa.dot.gov/enforcement-documents/PHMSA%20Pipeline%20Enforcement%20Raw%20Data.txt",
+    "format": "tsv",
+    "ttl_days": 7,
+    "max_mb": 10
+   }
+  ],
+  "note": "tab-delimited, 5,112 cases x 53 columns (CPF number, operator id and name, penalties, status); incident ZIPs on www.phmsa.dot.gov answer 403 to scripts"
+ }
+}

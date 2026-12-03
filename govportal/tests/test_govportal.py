@@ -1,0 +1,272 @@
+"""Government-portal connector, offline (canned answers, no network): countries, the company card, matching,
+the switch, connector assignment, the REST spec engine, the search-page echo check.
+
+    python govportal/tests/test_govportal.py
+"""
+import json
+import os
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from govportal import core, location, runner  # noqa: E402
+from govportal.connectors import html, rest  # noqa: E402
+from govportal.core import Company, Resp, judge  # noqa: E402
+
+fails = []
+
+
+def check(name, got, want):
+    if got != want:
+        fails.append(f"{name}: got {got!r}, want {want!r}")
+
+
+# 1. country of a website (master Level + Jurisdiction)
+for lv, j, host, want in [("Federal (US)", "US", "sam.gov", ("US", "")), ("State (US)", "NY", "data.ny.gov", ("US", "NY")),
+                          ("City / county (US)", "CA - Berkeley", "x", ("US", "CA")),
+                          ("Foreign state/province", "Canada - BC", "orgbook.gov.bc.ca", ("CA", "BC")),
+                          ("Foreign national", "UK", "x", ("GB", "")), ("Foreign national", "France", "x", ("FR", "")),
+                          ("International body", "EU", "ted.europa.eu", ("EU", "")),
+                          ("International body", "Europe / global", "epo.org", ("INTL", "")),
+                          ("International body", "Global", "api.gleif.org", ("INTL", ""))]:
+    check(f"site_country {j}", location.site_country(lv, j, host), want)
+
+# 2. allowed countries: the company's, international bodies, EU institutions only for EU members
+s = {"include_international": True, "include_eu": True}
+check("allowed US", location.allowed_countries(["US"], s), {"US", "INTL"})
+check("allowed FR", location.allowed_countries(["FR"], s), {"FR", "INTL", "EU"})
+check("allowed no intl", location.allowed_countries(["US"], {"include_international": False}), {"US"})
+
+# 3. the company card: incorporation country + principal place of business
+import openpyxl  # noqa: E402
+with tempfile.TemporaryDirectory() as d:
+    p = Path(d) / "cards.xlsx"
+    wb = openpyxl.Workbook()
+    v = wb.active
+    v.title = "Company_Card_View"
+    v.append(["company_id", "CIKs", "fd_principal_place_of_business_latest"])
+    v.append(["C1", "0001708893", "8602 COMMERCE COURT, BURNABY, BRITISH COLUMBIA V5A 4N6, CANADA [S1, 2020-01-01]"])
+    v.append(["C2", "0001587468", "160 SPEAR STREET, SAN FRANCISCO, CALIFORNIA 94105, UNITED STATES [S2, 2026-01-01]"])
+    cl = wb.create_sheet("Company_Legal_Entities")
+    cl.append(["company_id", "legal_entity_id"])
+    cl.append(["C1", "L1"])
+    cl.append(["C2", "L2"])
+    le = wb.create_sheet("Legal_Entities")
+    le.append(["legal_entity_id", "legal_name", "jurisdiction_country", "jurisdiction_state"])
+    le.append(["L1", "Lungpacer Medical, Inc.", "CANADA", "BRITISH COLUMBIA"])
+    le.append(["L2", "Databricks, Inc.", "UNITED STATES", "DELAWARE"])
+    ad = wb.create_sheet("Addresses")
+    ad.append(["subject_id", "address_type", "state", "country"])
+    ad.append(["L1", "principal_place_of_business", "PENNSYLVANIA", "UNITED STATES"])
+    wb.save(p)
+    lp = location.company_location("1708893", str(p))
+    check("card lungpacer countries", lp["countries"], ["CA", "US"])
+    db = location.company_location("0001587468", str(p))
+    check("card databricks countries", db["countries"], ["US"])
+    check("card databricks states", db["states"], ["US/DE", "US/CA"])
+    check("card unknown", location.company_location("999", str(p))["countries"], [])
+
+# 4. matching: own name, a name that only contains it, identifiers
+co = Company("databricks", "Databricks", re.compile("data ?bricks?", re.I), ["Databricks"],
+             {"cik10": ["0001587468"], "ein": ["462972184"], "uei": [], "lei": []})
+check("judge own name", judge({"name": "DATABRICKS FEDERAL LLC"}, co)[0], "name match")
+check("judge look-alike", judge({"name": "YIELDMAX DATABRICKS OPTION INCOME ETF"}, co)[0], "mentions name")
+check("judge EIN", judge({"ein": "46-2972184", "name": "x"}, co)[0], "id match")
+check("judge none", judge({"name": "Snowflake Inc."}, co), ("", ""))
+check("judge full text", judge({"title": "Rule"}, co, trust_api=True)[0], "full-text hit")
+
+# 5. switch: settings.json, overridden by PX_GOV_PORTALS
+os.environ["PX_GOV_PORTALS"] = "1"
+check("switch env on", core.load_settings()["enabled"], True)
+os.environ["PX_GOV_PORTALS"] = "0"
+check("switch env off", core.load_settings()["enabled"], False)
+del os.environ["PX_GOV_PORTALS"]
+os.environ["PX_GOV_CONNECTORS"] = "rest"
+check("connector switch", core.load_settings()["connectors"]["socrata"], False)
+del os.environ["PX_GOV_CONNECTORS"]
+
+# 6. which connector serves a website
+st = core.load_settings()
+specs = {"api.gleif.org": ("rest", "gleif")}
+for site, want in [({"host": "data.ny.gov", "api": "Yes", "api_endpoint": "https://data.ny.gov/resource/<id>.json?$q=",
+                     "access_plan": "API + bulk download"}, "socrata"),
+                   ({"host": "cabq.legistar.com", "api": "Yes", "api_endpoint": "", "access_plan": "API"}, "legistar"),
+                   ({"host": "api.gleif.org", "api": "Yes", "api_endpoint": "", "access_plan": "API"}, "rest"),
+                   ({"host": "x.gov", "government": "No", "access_plan": "Skip: not government"}, "skip"),
+                   ({"host": "y.gov", "api": "No", "access_plan": "Not automatable: CAPTCHA, bot check or login"}, "manual"),
+                   ({"host": "z.gov", "api": "Yes", "api_endpoint": "x", "access_plan": "API"}, "manual")]:
+    check(f"assign {site['host']}", runner.assign(site, st, specs)[0], want)
+
+
+# 7. REST spec engine with canned answers
+class FakeHttp:
+    def __init__(self, answers):
+        self.answers, self.calls = answers, []
+
+    def request(self, method, url, body=None, **kw):
+        self.calls.append((method, url, body))
+        for k, (status, payload) in self.answers.items():
+            if k in url:
+                data = payload if isinstance(payload, (bytes, str)) else json.dumps(payload)
+                return Resp(url, status, data.encode() if isinstance(data, str) else data, "application/json")
+        return Resp(url, 404, b"{}")
+
+    def allowed(self, url):
+        return True
+
+
+class Ctx:
+    def __init__(self, http, company):
+        self.http, self.company, self.settings = http, company, st
+
+
+rest.SPECS["t_lei"] = {"title": "t", "hosts": [], "requests": [
+    {"url": "https://x.test/lei?q={term}", "items": "data", "title": "attributes.name", "id": "id",
+     "provides": {"lei": "id"}}]}
+co.ids["lei"] = []
+http = FakeHttp({"x.test/lei": (200, {"data": [{"id": "LEI_ETF", "attributes": {"name": "YIELDMAX DATABRICKS ETF"}},
+                                               {"id": "LEI_OWN", "attributes": {"name": "Databricks, Inc."}},
+                                               {"id": "LEI_OTHER", "attributes": {"name": "Snowflake Inc."}}]})})
+o = rest.run_spec("t_lei", Ctx(http, co))
+check("rest kept", len(o.records), 2)
+check("rest provides only own name", co.ids["lei"], ["LEI_OWN"])
+check("rest url quoted", http.calls[0][1], "https://x.test/lei?q=Databricks")
+
+rest.SPECS["t_need"] = {"title": "t", "hosts": [], "requests": [{"url": "https://x.test/uei/{uei}", "items": ""}]}
+check("rest needs identifier", rest.run_spec("t_need", Ctx(FakeHttp({}), co)).status, "needs identifier")
+rest.SPECS["t_key"] = {"title": "t", "hosts": [], "auth": {"type": "query", "env": "PX_TEST_NO_SUCH_KEY"},
+                       "requests": [{"url": "https://x.test/k?api_key={key}", "items": ""}]}
+check("rest needs key", rest.run_spec("t_key", Ctx(FakeHttp({}), co)).status, "needs key")
+rest.SPECS["t_rows"] = {"title": "t", "hosts": [], "requests": [
+    {"method": "POST", "url": "https://x.test/rows", "body": {"SEARCH_VALUE": "{term}"}, "items": "rows",
+     "dict_items": True, "title": "TITLE.0", "id": "ID"}]}
+h = FakeHttp({"x.test/rows": (200, {"rows": {"1": {"TITLE": ["Databricks, Inc. (4698905)"], "ID": 1}}})})
+o = rest.run_spec("t_rows", Ctx(h, co))
+check("rest dict rows", [r["id"] for r in o.records], ["1"])
+check("rest POST body filled", h.calls[0][2], {"SEARCH_VALUE": "Databricks"})
+rest.SPECS["t_page"] = {"title": "t", "hosts": [], "requests": [
+    {"url": "https://x.test/feed?q={term}", "items": "", "title": "n", "paginate": {"param": "start", "step": 2, "max_pages": 5}}]}
+pages = {"start=2": (200, [{"n": "Databricks 3"}]), "x.test/feed": (200, [{"n": "Databricks 1"}, {"n": "Databricks 2"}])}
+o = rest.run_spec("t_page", Ctx(FakeHttp(pages), co))
+check("rest pagination", len(o.records), 3)
+rest.SPECS["t_404"] = {"title": "t", "hosts": [], "requests": [{"url": "https://x.test/none", "items": "", "empty_status": [404]}]}
+check("rest 404 is no data", rest.run_spec("t_404", Ctx(FakeHttp({}), co)).status, "no data")
+check("efts link", rest.efts_link({"_id": "0001213900-26-088459:ea0301670.htm", "_source": {"ciks": ["0001884021"]}}),
+      "https://www.sec.gov/Archives/edgar/data/1884021/000121390026088459/ea0301670.htm")
+
+# 8. search page: data only when the name appears more often than the page echoes a query
+html.SPECS["t_html"] = {"title": "t", "hosts": [], "url": "https://x.test/search?q={term}"}
+
+
+class EchoHttp(FakeHttp):
+    def __init__(self, extra):
+        super().__init__({})
+        self.extra = extra
+
+    def request(self, method, url, body=None, **kw):
+        term = url.split("q=")[1]
+        page = f"<html><title>Results for {term}</title><input value='{term}'><p>You searched {term}</p>{self.extra}</html>"
+        return Resp(url, 200, page.encode(), "text/html")
+
+
+check("html echo only", html.run_spec("t_html", Ctx(EchoHttp(""), co)).status, "no data")
+check("html real mention", html.run_spec("t_html", Ctx(EchoHttp("<td>DATABRICKS INC, contract 42</td>"), co)).status, "data")
+
+for k in [k for k in rest.SPECS if k.startswith("t_")]:
+    del rest.SPECS[k]
+print("\n".join(fails) if fails else "all govportal checks passed")
+
+
+# 9. list pages, replayed search forms and bulk files (new connector types)
+from govportal.connectors import bulk as bulk_mod, form as form_mod  # noqa: E402
+
+fails2 = []
+html.SPECS["t_list"] = {"title": "WARN list", "hosts": [], "list": True, "url": "https://x.test/warn"}
+
+
+class ListHttp(FakeHttp):
+    def request(self, method, url, body=None, **kw):
+        return Resp(url, 200, b"<table><tr><td>Acme</td></tr><tr><td>Databricks, Inc.</td><td>120 layoffs</td></tr></table>",
+                    "text/html")
+
+
+o = html.run_spec("t_list", Ctx(ListHttp({}), co))
+if (o.status, len(o.records)) != ("data", 1):
+    fails2.append(f"list page: {o.status} {len(o.records)}")
+del html.SPECS["t_list"]
+
+form_mod.SPECS["t_form"] = {"title": "t", "hosts": [], "form_url": "https://x.test/search.aspx",
+                            "fields": {"txtName": "{term}"}, "submit": {"btnSearch": "Search"}}
+
+
+class FormHttp(FakeHttp):
+    def request(self, method, url, body=None, form=None, **kw):
+        self.calls.append((method, url, form))
+        if method == "GET":
+            return Resp(url, 200, b"<form id='f' method='post' action='results.aspx'><input type='hidden' name='__VIEWSTATE'"
+                                  b" value='VS1'><input name='txtName' value=''><input type='submit' name='btnSearch'></form>",
+                        "text/html")
+        term = form["txtName"]
+        rows = "<td>DATABRICKS, INC. - Active</td>" if term == "Databricks" else ""
+        return Resp(url, 200, f"<h1>Results for {term}</h1><input value='{term}'>{rows}".encode(), "text/html")
+
+
+fh = FormHttp({})
+o = form_mod.run_spec("t_form", Ctx(fh, co))
+posts = [c for c in fh.calls if c[0] == "POST"]
+if o.status != "data":
+    fails2.append(f"form replay status {o.status}")
+if not posts or posts[-1][2].get("__VIEWSTATE") != "VS1" or posts[-1][1] != "https://x.test/results.aspx":
+    fails2.append(f"form replay request {posts[-1] if posts else None}")
+del form_mod.SPECS["t_form"]
+
+with tempfile.TemporaryDirectory() as d:
+    csvf = Path(d) / "warn.csv"
+    csvf.write_text("Company,City,Date\nAcme Corp,Reno,2026-01-02\nDATABRICKS INC,San Francisco,2026-02-03\n", encoding="utf-8")
+
+    class BulkHttp(FakeHttp):
+        def download(self, url, dest, **kw):
+            return csvf, ""
+
+    bulk_mod.SPECS["t_bulk"] = {"title": "t", "hosts": [], "files": [{"url": "https://x.test/warn.csv", "format": "csv"}]}
+    o = bulk_mod.run_spec("t_bulk", Ctx(BulkHttp({}), co))
+    if (o.status, len(o.records), o.records[0]["raw"].get("City") if o.records else None) != ("data", 1, "San Francisco"):
+        fails2.append(f"bulk csv: {o.status} {[r['raw'] for r in o.records]}")
+    del bulk_mod.SPECS["t_bulk"]
+
+print("\n".join(fails2) if fails2 else "list / form / bulk checks passed")
+
+# ---------------------------------------------------------------- isolation from the main pipeline
+import re as _re  # noqa: E402
+import sys as _sys  # noqa: E402
+from govportal import core as _core, mainlib as _ml  # noqa: E402
+
+fails3 = []
+_repo = Path(__file__).resolve().parents[2]
+for _f in list((_repo / "pipeline").rglob("*.py")) + list((_repo / "tools").rglob("*.py")):     # the pipeline never imports govportal
+    if _re.search(r"^\s*(import govportal|from govportal)", _f.read_text(encoding="utf-8", errors="replace"), _re.M):
+        fails3.append(f"isolation: {_f.relative_to(_repo)} imports govportal")
+_argv = list(_sys.argv)
+_va = _ml.load("evidence/validate_all")                       # the script part of a step never runs in govportal
+if hasattr(_va, "E") or hasattr(_va, "co") or _sys.argv != _argv or "dates_of" not in vars(_va):
+    fails3.append("isolation: loading validate_all ran its script part (or lost its helpers)")
+_gone = _ml.load("evidence/no_such_step")                     # a missing pipeline file gives an empty module
+if not _gone.error:
+    fails3.append("isolation: a missing pipeline file did not give an empty module")
+_co = _core.Company("x", "Arize", _re.compile(r"\barize\b", _re.I), ["Arize"], {}, ["Swift Ventures Arize"])
+check3 = [("trademark", _core.set_aside("Arize® products", _co).startswith("trademark")),
+          ("other organisation", _core.set_aside("Swift Ventures Arize LLC", _co).startswith("look-alike")),
+          ("the company", _core.set_aside("Arize AI, Inc.", _co) == "")]
+for _n, _ok in check3:
+    if not _ok:
+        fails3.append(f"look-alike rule: {_n}")
+_saved, _core.fv = _core.fv, None                             # the main pipeline's rules unavailable: govportal runs on
+try:
+    if _core.set_aside("Arize® products", _co) != "" or _core.other_orgs("x", set()) != []:
+        fails3.append("isolation: without the main pipeline's rules govportal did not run on")
+finally:
+    _core.fv = _saved
+print("\n".join(fails3) if fails3 else "isolation checks passed")
+sys.exit(1 if (fails or fails2 or fails3) else 0)

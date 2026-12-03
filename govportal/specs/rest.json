@@ -1,0 +1,3715 @@
+{
+ "usaspending": {
+  "title": "USAspending recipients and prime awards",
+  "hosts": [
+   "api.usaspending.gov",
+   "usaspending.gov",
+   "rd.usda.gov"
+  ],
+  "stage": "identity",
+  "requests": [
+   {
+    "method": "POST",
+    "url": "https://api.usaspending.gov/api/v2/autocomplete/recipient/",
+    "body": {
+     "search_text": "{term}",
+     "limit": 50
+    },
+    "items": "results",
+    "title": "recipient_name",
+    "label": "USAspending recipient names"
+   },
+   {
+    "method": "POST",
+    "url": "https://api.usaspending.gov/api/v2/search/spending_by_award/",
+    "body": {
+     "filters": {
+      "recipient_search_text": [
+       "{term}"
+      ],
+      "award_type_codes": [
+       "A",
+       "B",
+       "C",
+       "D"
+      ],
+      "time_period": [
+       {
+        "start_date": "2007-10-01",
+        "end_date": "2027-09-30"
+       }
+      ]
+     },
+     "fields": [
+      "Award ID",
+      "Recipient Name",
+      "Recipient UEI",
+      "Award Amount",
+      "Awarding Agency",
+      "Awarding Sub Agency",
+      "Start Date",
+      "End Date",
+      "Description",
+      "generated_internal_id"
+     ],
+     "limit": 100,
+     "page": 1,
+     "sort": "Award Amount",
+     "order": "desc"
+    },
+    "items": "results",
+    "title": "Recipient Name",
+    "id": "Award ID",
+    "date": "Start Date",
+    "link": "https://www.usaspending.gov/award/{generated_internal_id}",
+    "label": "USAspending contracts",
+    "provides": {
+     "uei": "Recipient UEI"
+    }
+   },
+   {
+    "method": "POST",
+    "url": "https://api.usaspending.gov/api/v2/search/spending_by_award/",
+    "body": {
+     "filters": {
+      "recipient_search_text": [
+       "{term}"
+      ],
+      "award_type_codes": [
+       "IDV_A",
+       "IDV_B",
+       "IDV_B_A",
+       "IDV_B_B",
+       "IDV_B_C",
+       "IDV_C",
+       "IDV_D",
+       "IDV_E"
+      ],
+      "time_period": [
+       {
+        "start_date": "2007-10-01",
+        "end_date": "2027-09-30"
+       }
+      ]
+     },
+     "fields": [
+      "Award ID",
+      "Recipient Name",
+      "Recipient UEI",
+      "Award Amount",
+      "Awarding Agency",
+      "Awarding Sub Agency",
+      "Start Date",
+      "End Date",
+      "Description",
+      "generated_internal_id"
+     ],
+     "limit": 100,
+     "page": 1,
+     "sort": "Award Amount",
+     "order": "desc"
+    },
+    "items": "results",
+    "title": "Recipient Name",
+    "id": "Award ID",
+    "date": "Start Date",
+    "link": "https://www.usaspending.gov/award/{generated_internal_id}",
+    "label": "USAspending contract vehicles (IDVs)",
+    "provides": {
+     "uei": "Recipient UEI"
+    }
+   },
+   {
+    "method": "POST",
+    "url": "https://api.usaspending.gov/api/v2/search/spending_by_award/",
+    "body": {
+     "filters": {
+      "recipient_search_text": [
+       "{term}"
+      ],
+      "award_type_codes": [
+       "02",
+       "03",
+       "04",
+       "05"
+      ],
+      "time_period": [
+       {
+        "start_date": "2007-10-01",
+        "end_date": "2027-09-30"
+       }
+      ]
+     },
+     "fields": [
+      "Award ID",
+      "Recipient Name",
+      "Recipient UEI",
+      "Award Amount",
+      "Awarding Agency",
+      "Awarding Sub Agency",
+      "Start Date",
+      "End Date",
+      "Description",
+      "generated_internal_id"
+     ],
+     "limit": 100,
+     "page": 1,
+     "sort": "Award Amount",
+     "order": "desc"
+    },
+    "items": "results",
+    "title": "Recipient Name",
+    "id": "Award ID",
+    "date": "Start Date",
+    "link": "https://www.usaspending.gov/award/{generated_internal_id}",
+    "label": "USAspending grants"
+   },
+   {
+    "method": "POST",
+    "url": "https://api.usaspending.gov/api/v2/search/spending_by_award/",
+    "body": {
+     "filters": {
+      "recipient_search_text": [
+       "{term}"
+      ],
+      "award_type_codes": [
+       "07",
+       "08"
+      ],
+      "time_period": [
+       {
+        "start_date": "2007-10-01",
+        "end_date": "2027-09-30"
+       }
+      ]
+     },
+     "fields": [
+      "Award ID",
+      "Recipient Name",
+      "Recipient UEI",
+      "Loan Value",
+      "Subsidy Cost",
+      "Awarding Agency",
+      "Issued Date",
+      "Description",
+      "generated_internal_id"
+     ],
+     "limit": 100,
+     "page": 1,
+     "sort": "Loan Value",
+     "order": "desc"
+    },
+    "items": "results",
+    "title": "Recipient Name",
+    "id": "Award ID",
+    "date": "Issued Date",
+    "link": "https://www.usaspending.gov/award/{generated_internal_id}",
+    "label": "USAspending loans"
+   },
+   {
+    "method": "POST",
+    "url": "https://api.usaspending.gov/api/v2/search/spending_by_award/",
+    "body": {
+     "filters": {
+      "recipient_search_text": [
+       "{term}"
+      ],
+      "award_type_codes": [
+       "06",
+       "10"
+      ],
+      "time_period": [
+       {
+        "start_date": "2007-10-01",
+        "end_date": "2027-09-30"
+       }
+      ]
+     },
+     "fields": [
+      "Award ID",
+      "Recipient Name",
+      "Recipient UEI",
+      "Award Amount",
+      "Awarding Agency",
+      "Awarding Sub Agency",
+      "Start Date",
+      "End Date",
+      "Description",
+      "generated_internal_id"
+     ],
+     "limit": 100,
+     "page": 1,
+     "sort": "Award Amount",
+     "order": "desc"
+    },
+    "items": "results",
+    "title": "Recipient Name",
+    "id": "Award ID",
+    "date": "Start Date",
+    "link": "https://www.usaspending.gov/award/{generated_internal_id}",
+    "label": "USAspending direct payments"
+   },
+   {
+    "method": "POST",
+    "url": "https://api.usaspending.gov/api/v2/search/spending_by_award/",
+    "body": {
+     "filters": {
+      "recipient_search_text": [
+       "{term}"
+      ],
+      "award_type_codes": [
+       "09",
+       "11"
+      ],
+      "time_period": [
+       {
+        "start_date": "2007-10-01",
+        "end_date": "2027-09-30"
+       }
+      ]
+     },
+     "fields": [
+      "Award ID",
+      "Recipient Name",
+      "Recipient UEI",
+      "Award Amount",
+      "Awarding Agency",
+      "Awarding Sub Agency",
+      "Start Date",
+      "End Date",
+      "Description",
+      "generated_internal_id"
+     ],
+     "limit": 100,
+     "page": 1,
+     "sort": "Award Amount",
+     "order": "desc"
+    },
+    "items": "results",
+    "title": "Recipient Name",
+    "id": "Award ID",
+    "date": "Start Date",
+    "link": "https://www.usaspending.gov/award/{generated_internal_id}",
+    "label": "USAspending other financial assistance"
+   }
+  ]
+ },
+ "gleif": {
+  "title": "GLEIF legal entity identifiers",
+  "hosts": [
+   "api.gleif.org",
+   "gleif.org",
+   "search.gleif.org"
+  ],
+  "stage": "identity",
+  "requests": [
+   {
+    "url": "https://api.gleif.org/api/v1/lei-records?filter[fulltext]={term}&page[size]=100",
+    "items": "data",
+    "title": "attributes.entity.legalName.name",
+    "id": "id",
+    "date": "attributes.registration.initialRegistrationDate",
+    "link": "https://search.gleif.org/#/record/{id}",
+    "provides": {
+     "lei": "id"
+    },
+    "label": "LEI records"
+   }
+  ]
+ },
+ "fpds": {
+  "title": "FPDS-NG federal contract actions",
+  "hosts": [
+   "fpds.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://www.fpds.gov/ezsearch/FEEDS/ATOM?FEEDNAME=PUBLIC&q=VENDOR_NAME%3A%22{term}%22",
+    "format": "atom",
+    "items": "entry",
+    "title": "title",
+    "date": "modified",
+    "link": "{link.@href}",
+    "id": "content.award.awardID.awardContractID.PIID|content.IDV.contractID.IDVID.PIID|content.OtherTransactionAward.OtherTransactionAwardID.OtherTransactionAwardContractID.PIID",
+    "paginate": {
+     "param": "start",
+     "step": 10,
+     "max_pages": 10
+    },
+    "label": "contract actions by vendor name"
+   },
+   {
+    "url": "https://www.fpds.gov/ezsearch/FEEDS/ATOM?FEEDNAME=PUBLIC&q=VENDOR_UEI%3A%22{uei}%22",
+    "format": "atom",
+    "items": "entry",
+    "title": "title",
+    "date": "modified",
+    "link": "{link.@href}",
+    "id": "content.award.awardID.awardContractID.PIID|content.IDV.contractID.IDVID.PIID|content.OtherTransactionAward.OtherTransactionAwardID.OtherTransactionAwardContractID.PIID",
+    "paginate": {
+     "param": "start",
+     "step": 10,
+     "max_pages": 10
+    },
+    "label": "contract actions by vendor UEI"
+   }
+  ]
+ },
+ "sam": {
+  "title": "SAM.gov entity registrations and exclusions",
+  "hosts": [
+   "sam.gov",
+   "api.sam.gov",
+   "open.gsa.gov"
+  ],
+  "auth": {
+   "type": "query",
+   "env": "SAM_API_KEY"
+  },
+  "requests": [
+   {
+    "url": "https://api.sam.gov/entity-information/v3/entities?api_key={key}&legalBusinessName={term}",
+    "items": "entityData",
+    "title": "entityRegistration.legalBusinessName",
+    "id": "entityRegistration.ueiSAM",
+    "date": "entityRegistration.registrationDate",
+    "label": "SAM entity registrations"
+   },
+   {
+    "url": "https://api.sam.gov/entity-information/v4/exclusions?api_key={key}&exclusionName={term}",
+    "items": "excludedEntity",
+    "title": "exclusionIdentification.name",
+    "id": "exclusionIdentification.ueiSAM",
+    "label": "SAM exclusions"
+   }
+  ]
+ },
+ "fac": {
+  "title": "Federal Audit Clearinghouse (single audits)",
+  "hosts": [
+   "api.fac.gov",
+   "fac.gov"
+  ],
+  "auth": {
+   "type": "header",
+   "name": "X-Api-Key",
+   "env": "API_DATA_GOV_KEY",
+   "demo": "DEMO_KEY"
+  },
+  "requests": [
+   {
+    "url": "https://api.fac.gov/general?auditee_name=ilike.*{term}*&limit=100",
+    "items": "",
+    "title": "auditee_name",
+    "id": "report_id",
+    "date": "fac_accepted_date",
+    "link": "https://app.fac.gov/dissemination/summary/{report_id}",
+    "label": "single audits by auditee name"
+   }
+  ]
+ },
+ "openfda": {
+  "title": "openFDA (devices, drugs, food recalls)",
+  "hosts": [
+   "api.fda.gov",
+   "open.fda.gov",
+   "fda.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://api.fda.gov/device/510k.json?search=applicant:%22{term}%22&limit=100",
+    "items": "results",
+    "title": "device_name",
+    "id": "k_number",
+    "date": "decision_date",
+    "empty_status": [
+     404
+    ],
+    "link": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID={k_number}",
+    "label": "510(k) clearances"
+   },
+   {
+    "url": "https://api.fda.gov/device/pma.json?search=applicant:%22{term}%22&limit=100",
+    "items": "results",
+    "title": "trade_name",
+    "id": "pma_number",
+    "date": "decision_date",
+    "empty_status": [
+     404
+    ],
+    "link": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpma/pma.cfm?id={pma_number}",
+    "label": "PMA approvals"
+   },
+   {
+    "url": "https://api.fda.gov/device/registrationlisting.json?search=registration.name:%22{term}%22&limit=100",
+    "items": "results",
+    "title": "registration.name",
+    "id": "registration.fei_number",
+    "empty_status": [
+     404
+    ],
+    "label": "device establishment registrations"
+   },
+   {
+    "url": "https://api.fda.gov/device/recall.json?search=recalling_firm:%22{term}%22&limit=100",
+    "items": "results",
+    "title": "product_description",
+    "id": "res_event_number",
+    "date": "event_date_initiated",
+    "empty_status": [
+     404
+    ],
+    "label": "device recalls"
+   },
+   {
+    "url": "https://api.fda.gov/drug/drugsfda.json?search=sponsor_name:%22{term}%22&limit=100",
+    "items": "results",
+    "title": "products.0.brand_name",
+    "id": "application_number",
+    "empty_status": [
+     404
+    ],
+    "label": "drug applications"
+   },
+   {
+    "url": "https://api.fda.gov/food/enforcement.json?search=recalling_firm:%22{term}%22&limit=100",
+    "items": "results",
+    "title": "product_description",
+    "id": "recall_number",
+    "date": "recall_initiation_date",
+    "empty_status": [
+     404
+    ],
+    "label": "food recalls"
+   }
+  ]
+ },
+ "clinicaltrials": {
+  "title": "ClinicalTrials.gov studies",
+  "hosts": [
+   "clinicaltrials.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://clinicaltrials.gov/api/v2/studies?query.spons={term}&pageSize=100",
+    "items": "studies",
+    "title": "protocolSection.identificationModule.briefTitle",
+    "id": "protocolSection.identificationModule.nctId",
+    "date": "protocolSection.statusModule.startDateStruct.date",
+    "link": "https://clinicaltrials.gov/study/{protocolSection.identificationModule.nctId}",
+    "label": "studies by sponsor or collaborator"
+   }
+  ]
+ },
+ "nih_reporter": {
+  "title": "NIH RePORTER research projects",
+  "hosts": [
+   "api.reporter.nih.gov",
+   "reporter.nih.gov"
+  ],
+  "requests": [
+   {
+    "method": "POST",
+    "url": "https://api.reporter.nih.gov/v2/projects/search",
+    "body": {
+     "criteria": {
+      "org_names": [
+       "{term}"
+      ]
+     },
+     "limit": 100,
+     "offset": 0
+    },
+    "items": "results",
+    "title": "project_title",
+    "id": "project_num",
+    "date": "project_start_date",
+    "link": "https://reporter.nih.gov/project-details/{appl_id}",
+    "label": "NIH projects by organisation"
+   }
+  ]
+ },
+ "pubmed": {
+  "title": "PubMed (author affiliations)",
+  "hosts": [
+   "eutils.ncbi.nlm.nih.gov",
+   "pubmed.ncbi.nlm.nih.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=%22{term}%22%5Bad%5D&retmode=json&retmax=100",
+    "chain": {
+     "ids": "esearchresult.idlist",
+     "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&retmode=json&id={ids}",
+     "items": "result",
+     "skip_keys": [
+      "uids"
+     ]
+    },
+    "match": "api",
+    "title": "title",
+    "id": "uid",
+    "date": "pubdate",
+    "link": "https://pubmed.ncbi.nlm.nih.gov/{uid}/",
+    "label": "papers with an author affiliated with the company"
+   }
+  ]
+ },
+ "nsf": {
+  "title": "NSF awards",
+  "hosts": [
+   "api.nsf.gov",
+   "nsf.gov",
+   "resources.research.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://api.nsf.gov/services/v1/awards.json?awardeeName={term}&printFields=id,title,awardeeName,startDate,expDate,estimatedTotalAmt,fundsObligatedAmt,agency",
+    "items": "response.award",
+    "title": "title",
+    "id": "id",
+    "date": "startDate",
+    "link": "https://www.nsf.gov/awardsearch/showAward?AWD_ID={id}",
+    "label": "NSF awards by awardee"
+   }
+  ]
+ },
+ "federal_register": {
+  "title": "Federal Register documents",
+  "hosts": [
+   "federalregister.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://www.federalregister.gov/api/v1/documents.json?conditions[term]=%22{term}%22&per_page=100",
+    "items": "results",
+    "match": "api",
+    "title": "title",
+    "id": "document_number",
+    "date": "publication_date",
+    "link": "{html_url}",
+    "label": "Federal Register full text"
+   }
+  ]
+ },
+ "regulations": {
+  "title": "Regulations.gov documents and comments",
+  "hosts": [
+   "api.regulations.gov",
+   "regulations.gov"
+  ],
+  "auth": {
+   "type": "query",
+   "env": "API_DATA_GOV_KEY",
+   "demo": "DEMO_KEY"
+  },
+  "requests": [
+   {
+    "url": "https://api.regulations.gov/v4/documents?filter[searchTerm]=%22{term}%22&page[size]=250&api_key={key}",
+    "items": "data",
+    "match": "api",
+    "title": "attributes.title",
+    "id": "id",
+    "date": "attributes.postedDate",
+    "link": "https://www.regulations.gov/document/{id}",
+    "label": "rulemaking documents"
+   },
+   {
+    "url": "https://api.regulations.gov/v4/comments?filter[searchTerm]=%22{term}%22&page[size]=250&api_key={key}",
+    "items": "data",
+    "match": "api",
+    "title": "attributes.title",
+    "id": "id",
+    "date": "attributes.postedDate",
+    "link": "https://www.regulations.gov/comment/{id}",
+    "label": "public comments"
+   }
+  ]
+ },
+ "fec": {
+  "title": "FEC committees and campaign payments to the company",
+  "hosts": [
+   "api.open.fec.gov",
+   "fec.gov"
+  ],
+  "auth": {
+   "type": "query",
+   "env": "API_DATA_GOV_KEY",
+   "demo": "DEMO_KEY"
+  },
+  "requests": [
+   {
+    "url": "https://api.open.fec.gov/v1/committees/?q={term}&per_page=100&api_key={key}",
+    "items": "results",
+    "title": "name",
+    "id": "committee_id",
+    "date": "first_file_date",
+    "link": "https://www.fec.gov/data/committee/{committee_id}/",
+    "label": "committees (company PACs)"
+   },
+   {
+    "url": "https://api.open.fec.gov/v1/schedules/schedule_b/?recipient_name={term}&per_page=100&sort=-disbursement_date&api_key={key}",
+    "items": "results",
+    "title": "recipient_name",
+    "id": "transaction_id",
+    "date": "disbursement_date",
+    "label": "committee payments to the company"
+   }
+  ]
+ },
+ "govinfo": {
+  "title": "GovInfo (Congress, courts, Federal Register, CFR)",
+  "hosts": [
+   "api.govinfo.gov",
+   "govinfo.gov",
+   "congress.gov"
+  ],
+  "auth": {
+   "type": "header",
+   "name": "X-Api-Key",
+   "env": "API_DATA_GOV_KEY",
+   "demo": "DEMO_KEY"
+  },
+  "requests": [
+   {
+    "method": "POST",
+    "url": "https://api.govinfo.gov/search",
+    "body": {
+     "query": "\"{term}\"",
+     "pageSize": 100,
+     "offsetMark": "*",
+     "sorts": [
+      {
+       "field": "score",
+       "sortOrder": "DESC"
+      }
+     ]
+    },
+    "items": "results",
+    "match": "api",
+    "title": "title",
+    "id": "packageId",
+    "date": "dateIssued",
+    "link": "https://www.govinfo.gov/app/details/{packageId}",
+    "label": "GovInfo full text"
+   }
+  ]
+ },
+ "ftc_hsr": {
+  "title": "FTC early termination notices (HSR mergers)",
+  "hosts": [
+   "api.ftc.gov",
+   "ftc.gov"
+  ],
+  "auth": {
+   "type": "query",
+   "env": "API_DATA_GOV_KEY",
+   "demo": "DEMO_KEY"
+  },
+  "requests": [
+   {
+    "url": "https://api.ftc.gov/v0/hsr-early-termination-notices?api_key={key}&filter[title][value]={term}&filter[title][operator]=CONTAINS",
+    "items": "data",
+    "title": "attributes.title",
+    "id": "id",
+    "date": "attributes.date",
+    "label": "HSR early terminations"
+   }
+  ]
+ },
+ "fcc_ecfs": {
+  "title": "FCC electronic comment filings",
+  "hosts": [
+   "publicapi.fcc.gov"
+  ],
+  "auth": {
+   "type": "query",
+   "env": "API_DATA_GOV_KEY",
+   "demo": "DEMO_KEY"
+  },
+  "requests": [
+   {
+    "url": "https://publicapi.fcc.gov/ecfs/filings?api_key={key}&q=%22{term}%22&limit=100",
+    "items": "filing|filings",
+    "match": "api",
+    "title": "submissiontype.description",
+    "id": "id_submission",
+    "date": "date_received",
+    "link": "https://www.fcc.gov/ecfs/search/search-filings/filing/{id_submission}",
+    "label": "FCC filings"
+   }
+  ]
+ },
+ "dol_enforcement": {
+  "title": "DOL enforcement (WHD, OSHA)",
+  "hosts": [
+   "apiprod.dol.gov"
+  ],
+  "auth": {
+   "type": "header",
+   "name": "X-API-KEY",
+   "env": "DOL_API_KEY"
+  },
+  "requests": [
+   {
+    "url": "https://apiprod.dol.gov/v4/get/WHD/enforcement/json?limit=200&filter_object=%7B%22field%22%3A%22trade_nm%22%2C%22operator%22%3A%22like%22%2C%22value%22%3A%22%25{term}%25%22%7D",
+    "items": "data",
+    "title": "trade_nm",
+    "id": "case_id",
+    "date": "findings_start_date",
+    "label": "WHD cases"
+   },
+   {
+    "url": "https://apiprod.dol.gov/v4/get/OSHA/inspection/json?limit=200&filter_object=%7B%22field%22%3A%22estab_name%22%2C%22operator%22%3A%22like%22%2C%22value%22%3A%22%25{term}%25%22%7D",
+    "items": "data",
+    "title": "estab_name",
+    "id": "activity_nr",
+    "date": "open_date",
+    "label": "OSHA inspections"
+   }
+  ]
+ },
+ "iapd": {
+  "title": "SEC Investment Adviser Public Disclosure",
+  "hosts": [
+   "api.adviserinfo.sec.gov",
+   "adviserinfo.sec.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://api.adviserinfo.sec.gov/search/firm?query={term}&nrows=50&start=0&wt=json",
+    "items": "hits.hits",
+    "title": "_source.firm_name",
+    "id": "_source.firm_source_id",
+    "link": "https://adviserinfo.sec.gov/firm/summary/{_source.firm_source_id}",
+    "label": "adviser firms"
+   }
+  ]
+ },
+ "brokercheck": {
+  "title": "FINRA BrokerCheck",
+  "hosts": [
+   "api.brokercheck.finra.org",
+   "brokercheck.finra.org"
+  ],
+  "requests": [
+   {
+    "url": "https://api.brokercheck.finra.org/search/firm?query={term}&nrows=50&start=0&wt=json",
+    "items": "hits.hits",
+    "title": "_source.firm_name",
+    "id": "_source.firm_source_id",
+    "link": "https://brokercheck.finra.org/firm/summary/{_source.firm_source_id}",
+    "label": "broker-dealer firms"
+   }
+  ]
+ },
+ "fdic": {
+  "title": "FDIC BankFind institutions",
+  "hosts": [
+   "api.fdic.gov",
+   "banks.data.fdic.gov",
+   "cdr.ffiec.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://api.fdic.gov/banks/institutions?search=NAME:{term}&limit=50&fields=NAME,CERT,CITY,STNAME,ACTIVE,FED_RSSD,ESTYMD",
+    "items": "data",
+    "title": "data.NAME",
+    "id": "data.CERT",
+    "date": "data.ESTYMD",
+    "label": "banks"
+   }
+  ]
+ },
+ "cpsc": {
+  "title": "CPSC product recalls",
+  "hosts": [
+   "cpsc.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://www.saferproducts.gov/RestWebServices/Recall?format=json&Manufacturer={term}",
+    "items": "",
+    "title": "Title",
+    "id": "RecallNumber",
+    "date": "RecallDate",
+    "link": "{URL}",
+    "label": "recalls by manufacturer"
+   }
+  ]
+ },
+ "nhtsa_vpic": {
+  "title": "NHTSA vehicle manufacturers (vPIC)",
+  "hosts": [
+   "nhtsa.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://vpic.nhtsa.dot.gov/api/vehicles/GetManufacturerDetails/{term}?format=json",
+    "items": "Results",
+    "title": "Mfr_Name",
+    "id": "Mfr_ID",
+    "label": "vehicle manufacturers"
+   }
+  ]
+ },
+ "epa_echo": {
+  "title": "EPA ECHO regulated facilities",
+  "hosts": [
+   "echodata.epa.gov",
+   "echo.epa.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://echodata.epa.gov/echo/echo_rest_services.get_facilities?output=JSON&p_fn={term}",
+    "chain": {
+     "ids": "Results.QueryID",
+     "url": "https://echodata.epa.gov/echo/echo_rest_services.get_qid?qid={ids}&output=JSON&pageno=1",
+     "items": "Results.Facilities"
+    },
+    "title": "FacName",
+    "id": "RegistryID",
+    "link": "https://echo.epa.gov/detailed-facility-report?fid={RegistryID}",
+    "label": "facilities by name"
+   }
+  ]
+ },
+ "nvd": {
+  "title": "NIST National Vulnerability Database",
+  "hosts": [
+   "services.nvd.nist.gov",
+   "nvd.nist.gov"
+  ],
+  "auth": {
+   "type": "header",
+   "name": "apiKey",
+   "env": "NVD_API_KEY",
+   "optional": true
+  },
+  "requests": [
+   {
+    "url": "https://services.nvd.nist.gov/rest/json/cves/2.0?keywordSearch={term}&resultsPerPage=200",
+    "items": "vulnerabilities",
+    "title": "cve.descriptions.0.value",
+    "id": "cve.id",
+    "date": "cve.published",
+    "link": "https://nvd.nist.gov/vuln/detail/{cve.id}",
+    "label": "CVE records naming the company"
+   }
+  ]
+ },
+ "copyright": {
+  "title": "U.S. Copyright Office public records",
+  "hosts": [
+   "api.publicrecords.copyright.gov",
+   "copyright.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://api.publicrecords.copyright.gov/search_service_external/simple_search_dsl?query={term}&field_type=keyword&page_number=1&records_per_page=100",
+    "items": "data",
+    "match": "api",
+    "title": "hit.title_concatenated|hit.title",
+    "id": "hit.registration_number|hit.system_control_number",
+    "label": "copyright registrations and recordations"
+   },
+   {
+    "url": "https://api.publicrecords.copyright.gov/search_service_external/simple_search_dsl?query={term}&field_type=name&page_number=1&records_per_page=100",
+    "items": "data",
+    "title": "hit.title_concatenated|hit.title",
+    "id": "hit.registration_number|hit.system_control_number",
+    "label": "copyright records by claimant or party name"
+   }
+  ]
+ },
+ "uspto_odp": {
+  "title": "USPTO Open Data Portal (patent applications)",
+  "hosts": [
+   "api.uspto.gov",
+   "data.uspto.gov",
+   "uspto.gov"
+  ],
+  "auth": {
+   "type": "header",
+   "name": "X-API-KEY",
+   "env": "USPTO_API_KEY"
+  },
+  "requests": [
+   {
+    "url": "https://api.uspto.gov/api/v1/patent/applications/search?q=applicationMetaData.firstApplicantName:%22{term}%22&limit=100",
+    "items": "patentFileWrapperDataBag",
+    "title": "applicationMetaData.inventionTitle",
+    "id": "applicationNumberText",
+    "date": "applicationMetaData.filingDate",
+    "label": "patent applications by applicant"
+   }
+  ]
+ },
+ "ntrs": {
+  "title": "NASA Technical Reports Server",
+  "hosts": [
+   "ntrs.nasa.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://ntrs.nasa.gov/api/citations/search?q=%22{term}%22&page.size=100",
+    "items": "results",
+    "match": "api",
+    "title": "title",
+    "id": "id",
+    "date": "submittedDate",
+    "link": "https://ntrs.nasa.gov/citations/{id}",
+    "label": "NASA reports"
+   }
+  ]
+ },
+ "osti": {
+  "title": "DOE OSTI research records",
+  "hosts": [
+   "osti.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://www.osti.gov/api/v1/records?q=%22{term}%22&rows=100",
+    "items": "",
+    "match": "api",
+    "title": "title",
+    "id": "osti_id",
+    "date": "publication_date",
+    "link": "https://www.osti.gov/biblio/{osti_id}",
+    "label": "OSTI records"
+   }
+  ]
+ },
+ "eric": {
+  "title": "ERIC education research",
+  "hosts": [
+   "api.ies.ed.gov",
+   "eric.ed.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://api.ies.ed.gov/eric/?search=%22{term}%22&format=json&rows=100",
+    "items": "response.docs",
+    "match": "api",
+    "title": "title",
+    "id": "id",
+    "date": "publicationdateyear",
+    "link": "https://eric.ed.gov/?id={id}",
+    "label": "ERIC records"
+   }
+  ]
+ },
+ "nps_calhoun": {
+  "title": "Naval Postgraduate School repository",
+  "hosts": [
+   "calhoun.nps.edu"
+  ],
+  "requests": [
+   {
+    "url": "https://calhoun.nps.edu/server/api/discover/search/objects?query=%22{term}%22&size=100",
+    "items": "_embedded.searchResult._embedded.objects",
+    "match": "api",
+    "title": "_embedded.indexableObject.name",
+    "id": "_embedded.indexableObject.uuid",
+    "link": "https://calhoun.nps.edu/items/{_embedded.indexableObject.uuid}",
+    "label": "theses and reports"
+   }
+  ]
+ },
+ "worldbank_procurement": {
+  "title": "World Bank procurement notices",
+  "hosts": [
+   "projects.worldbank.org"
+  ],
+  "requests": [
+   {
+    "url": "https://search.worldbank.org/api/v2/procnotices?format=json&qterm=%22{term}%22&rows=100",
+    "items": "procnotices",
+    "match": "api",
+    "title": "bid_description|project_name",
+    "id": "id",
+    "date": "noticedate",
+    "link": "https://projects.worldbank.org/en/projects-operations/procurement-detail/{id}",
+    "label": "procurement notices"
+   }
+  ]
+ },
+ "ted": {
+  "title": "EU Tenders Electronic Daily",
+  "hosts": [
+   "api.ted.europa.eu",
+   "ted.europa.eu",
+   "docs.ted.europa.eu"
+  ],
+  "requests": [
+   {
+    "method": "POST",
+    "url": "https://api.ted.europa.eu/v3/notices/search",
+    "body": {
+     "query": "FT ~ \"{term}\"",
+     "fields": [
+      "publication-number",
+      "notice-title",
+      "buyer-name",
+      "winner-name",
+      "publication-date"
+     ],
+     "limit": 100,
+     "page": 1,
+     "scope": "ALL"
+    },
+    "items": "notices",
+    "match": "api",
+    "title": "notice-title.eng|notice-title",
+    "id": "publication-number",
+    "date": "publication-date",
+    "link": "https://ted.europa.eu/en/notice/-/detail/{publication-number}",
+    "label": "EU tender notices"
+   }
+  ]
+ },
+ "uk_contracts_finder": {
+  "title": "UK Contracts Finder",
+  "hosts": [
+   "contractsfinder.service.gov.uk",
+   "data.gov.uk"
+  ],
+  "requests": [
+   {
+    "method": "POST",
+    "url": "https://www.contractsfinder.service.gov.uk/api/rest/2/search_notices/json",
+    "body": {
+     "searchCriteria": {
+      "keyword": "{term}",
+      "types": [
+       "Contract",
+       "Opportunity",
+       "EarlyEngagement",
+       "FutureOpportunity"
+      ]
+     },
+     "size": 100
+    },
+    "items": "noticeList",
+    "match": "api",
+    "title": "item.title",
+    "id": "item.id",
+    "date": "item.publishedDate",
+    "link": "https://www.contractsfinder.service.gov.uk/notice/{item.id}",
+    "label": "UK contract notices"
+   }
+  ]
+ },
+ "uk_companies_house": {
+  "title": "UK Companies House",
+  "hosts": [
+   "developer.company-information.service.gov.uk"
+  ],
+  "auth": {
+   "type": "basic",
+   "env": "CH_API_KEY"
+  },
+  "requests": [
+   {
+    "url": "https://api.company-information.service.gov.uk/search/companies?q={term}&items_per_page=100",
+    "items": "items",
+    "title": "title",
+    "id": "company_number",
+    "date": "date_of_creation",
+    "link": "https://find-and-update.company-information.service.gov.uk/company/{company_number}",
+    "label": "UK companies"
+   }
+  ]
+ },
+ "abr": {
+  "title": "Australian Business Register (ABN Lookup)",
+  "hosts": [
+   "abr.business.gov.au"
+  ],
+  "auth": {
+   "type": "url",
+   "env": "ABR_GUID"
+  },
+  "requests": [
+   {
+    "url": "https://abr.business.gov.au/json/MatchingNames.aspx?name={term}&maxResults=100&guid={key}&callback=c",
+    "format": "jsonp",
+    "items": "Names",
+    "title": "Name",
+    "id": "Abn",
+    "link": "https://abr.business.gov.au/ABN/View?abn={Abn}",
+    "label": "Australian business names"
+   }
+  ]
+ },
+ "brreg": {
+  "title": "Norway Central Coordinating Register (Enhetsregisteret)",
+  "hosts": [
+   "data.brreg.no",
+   "brreg.no"
+  ],
+  "requests": [
+   {
+    "url": "https://data.brreg.no/enhetsregisteret/api/enheter?navn={term}&size=100",
+    "items": "_embedded.enheter",
+    "title": "navn",
+    "id": "organisasjonsnummer",
+    "date": "registreringsdatoEnhetsregisteret",
+    "link": "https://data.brreg.no/enhetsregisteret/oppslag/enheter/{organisasjonsnummer}",
+    "label": "Norwegian entities"
+   },
+   {
+    "url": "https://data.brreg.no/enhetsregisteret/api/underenheter?navn={term}&size=100",
+    "items": "_embedded.underenheter",
+    "title": "navn",
+    "id": "organisasjonsnummer",
+    "date": "registreringsdatoEnhetsregisteret",
+    "link": "https://data.brreg.no/enhetsregisteret/oppslag/underenheter/{organisasjonsnummer}",
+    "label": "Norwegian sub-units"
+   }
+  ]
+ },
+ "fr_entreprises": {
+  "title": "France company directory (Recherche d'entreprises)",
+  "hosts": [
+   "recherche-entreprises.api.gouv.fr",
+   "annuaire-entreprises.data.gouv.fr",
+   "data.gouv.fr",
+   "data.inpi.fr"
+  ],
+  "requests": [
+   {
+    "url": "https://recherche-entreprises.api.gouv.fr/search?q={term}&per_page=25",
+    "items": "results",
+    "title": "nom_complet",
+    "id": "siren",
+    "date": "date_creation",
+    "link": "https://annuaire-entreprises.data.gouv.fr/entreprise/{siren}",
+    "label": "French companies"
+   }
+  ]
+ },
+ "fi_prh": {
+  "title": "Finland Trade Register (PRH open data)",
+  "hosts": [
+   "prh.fi"
+  ],
+  "requests": [
+   {
+    "url": "https://avoindata.prh.fi/opendata-ytj-api/v3/companies?name={term}",
+    "items": "companies",
+    "title": "names.0.name",
+    "id": "businessId.value",
+    "date": "registrationDate",
+    "label": "Finnish companies"
+   }
+  ]
+ },
+ "bc_orgbook": {
+  "title": "BC OrgBook (British Columbia registered organisations)",
+  "hosts": [
+   "orgbook.gov.bc.ca"
+  ],
+  "requests": [
+   {
+    "url": "https://orgbook.gov.bc.ca/api/v4/search/topic?q={term}",
+    "items": "results",
+    "title": "names.0.text",
+    "id": "source_id",
+    "link": "https://orgbook.gov.bc.ca/entity/{source_id}",
+    "label": "BC organisations"
+   }
+  ]
+ },
+ "ukri_gtr": {
+  "title": "UKRI Gateway to Research",
+  "hosts": [
+   "gtr.ukri.org"
+  ],
+  "requests": [
+   {
+    "url": "https://gtr.ukri.org/gtr/api/organisations?q={term}&s=100",
+    "items": "organisation",
+    "empty_status": [
+     404
+    ],
+    "title": "name",
+    "id": "id",
+    "link": "https://gtr.ukri.org/organisation/{id}",
+    "label": "UK research organisations"
+   }
+  ],
+  "headers": {
+   "Accept": "application/vnd.rcuk.gtr.json-v7"
+  }
+ },
+ "trade_csl": {
+  "title": "U.S. Consolidated Screening List (trade.gov)",
+  "hosts": [
+   "trade.gov",
+   "data.trade.gov"
+  ],
+  "auth": {
+   "type": "header",
+   "name": "subscription-key",
+   "env": "TRADE_GOV_KEY"
+  },
+  "requests": [
+   {
+    "url": "https://data.trade.gov/consolidated_screening_list/v1/search?name={term}&size=100",
+    "items": "results",
+    "title": "name",
+    "id": "id",
+    "date": "start_date",
+    "link": "{source_list_url}",
+    "label": "screening lists"
+   }
+  ]
+ },
+ "ofac": {
+  "title": "OFAC sanctions lists (SDN and consolidated)",
+  "hosts": [
+   "sanctionslistservice.ofac.treas.gov",
+   "ofac.treasury.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/SDN.CSV",
+    "format": "csv_scan",
+    "title": "row.1",
+    "id": "row.0",
+    "label": "SDN list"
+   },
+   {
+    "url": "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/CONS_PRIM.CSV",
+    "format": "csv_scan",
+    "title": "row.1",
+    "id": "row.0",
+    "label": "consolidated (non-SDN) list"
+   }
+  ]
+ },
+ "fara": {
+  "title": "FARA registrants and foreign principals",
+  "hosts": [
+   "efile.fara.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://efile.fara.gov/api/v1/Registrants/json/Active",
+    "items": "REGISTRANTS_ACTIVE.ROW",
+    "title": "Name",
+    "id": "Registration_Number",
+    "date": "Registration_Date",
+    "label": "active registrants"
+   }
+  ]
+ },
+ "sbir": {
+  "title": "SBIR/STTR awards",
+  "hosts": [
+   "api.www.sbir.gov",
+   "sbir.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://api.www.sbir.gov/public/api/awards?firm={term}&rows=100",
+    "items": "",
+    "title": "award_title",
+    "id": "agency_tracking_number",
+    "date": "proposal_award_date",
+    "link": "{award_link}",
+    "label": "SBIR awards by firm"
+   }
+  ]
+ },
+ "cfpb": {
+  "title": "CFPB consumer complaints",
+  "hosts": [
+   "consumerfinance.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://www.consumerfinance.gov/data-research/consumer-complaints/search/api/v1/?company={term}&size=100",
+    "items": "hits.hits",
+    "title": "_source.company",
+    "id": "_source.complaint_id",
+    "date": "_source.date_received",
+    "label": "complaints naming the company"
+   }
+  ]
+ },
+ "cbp_rulings": {
+  "title": "CBP customs rulings (CROSS)",
+  "hosts": [
+   "rulings.cbp.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://rulings.cbp.gov/api/search?term=%22{term}%22&collection=ALL&pageSize=100&page=1",
+    "items": "rulings",
+    "match": "api",
+    "title": "subject",
+    "id": "rulingNumber",
+    "date": "rulingDate",
+    "link": "https://rulings.cbp.gov/ruling/{rulingNumber}",
+    "label": "customs rulings"
+   }
+  ]
+ },
+ "eudamed": {
+  "title": "EU EUDAMED economic operators",
+  "hosts": [
+   "ec.europa.eu"
+  ],
+  "requests": [
+   {
+    "url": "https://ec.europa.eu/tools/eudamed/api/eos?name={term}&page=0&pageSize=25&iso2Code=en&languageIso2Code=en",
+    "items": "content",
+    "title": "name",
+    "id": "srn",
+    "label": "medical-device economic operators"
+   }
+  ]
+ },
+ "lda": {
+  "title": "Lobbying Disclosure Act filings",
+  "hosts": [
+   "lda.senate.gov",
+   "lda.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://lda.senate.gov/api/v1/filings/?client_name={term}",
+    "items": "results",
+    "title": "client.name",
+    "id": "filing_uuid",
+    "date": "dt_posted",
+    "link": "{filing_document_url}",
+    "label": "filings as client"
+   },
+   {
+    "url": "https://lda.senate.gov/api/v1/filings/?registrant_name={term}",
+    "items": "results",
+    "title": "registrant.name",
+    "id": "filing_uuid",
+    "date": "dt_posted",
+    "link": "{filing_document_url}",
+    "label": "filings as registrant"
+   }
+  ]
+ },
+ "ca_bizfile": {
+  "title": "California Secretary of State business search",
+  "hosts": [
+   "bizfileonline.sos.ca.gov"
+  ],
+  "requests": [
+   {
+    "method": "POST",
+    "url": "https://bizfileonline.sos.ca.gov/api/Records/businesssearch",
+    "body": {
+     "SEARCH_VALUE": "{term}",
+     "SEARCH_FILTER_TYPE_ID": "0",
+     "SEARCH_TYPE_ID": "1",
+     "FILING_TYPE_ID": "",
+     "STATUS_ID": "",
+     "FILING_DATE": {
+      "start": null,
+      "end": null
+     },
+     "CORPORATION_BANKRUPTCY_YN": false,
+     "CORPORATION_LEGAL_PROCEEDINGS_YN": false,
+     "OFFICER_OBJECT": {
+      "FIRST_NAME": "",
+      "MIDDLE_NAME": "",
+      "LAST_NAME": ""
+     },
+     "NUMBER_OF_FEMALE_DIRECTORS": "99",
+     "NUMBER_OF_UNDERREPRESENTED_DIRECTORS": "99",
+     "COMPENSATION_FROM": "",
+     "COMPENSATION_TO": "",
+     "SHARES_YN": false,
+     "OPTIONS_YN": false,
+     "BANKRUPTCY_YN": false,
+     "FRAUD_YN": false,
+     "LOANS_YN": false,
+     "AUDITOR_NAME": ""
+    },
+    "items": "rows",
+    "title": "TITLE.0",
+    "id": "ID",
+    "date": "FILING_DATE",
+    "label": "California business entities",
+    "dict_items": true
+   }
+  ]
+ },
+ "id_sosbiz": {
+  "title": "Idaho Secretary of State business search",
+  "hosts": [
+   "sosbiz.idaho.gov"
+  ],
+  "requests": [
+   {
+    "method": "POST",
+    "url": "https://sosbiz.idaho.gov/api/Records/businesssearch",
+    "body": {
+     "SEARCH_VALUE": "{term}",
+     "SEARCH_FILTER_TYPE_ID": "0",
+     "SEARCH_TYPE_ID": "1",
+     "FILING_TYPE_ID": "",
+     "STATUS_ID": "",
+     "FILING_DATE": {
+      "start": null,
+      "end": null
+     },
+     "CORPORATION_BANKRUPTCY_YN": false,
+     "CORPORATION_LEGAL_PROCEEDINGS_YN": false,
+     "OFFICER_OBJECT": {
+      "FIRST_NAME": "",
+      "MIDDLE_NAME": "",
+      "LAST_NAME": ""
+     },
+     "NUMBER_OF_FEMALE_DIRECTORS": "99",
+     "NUMBER_OF_UNDERREPRESENTED_DIRECTORS": "99",
+     "COMPENSATION_FROM": "",
+     "COMPENSATION_TO": "",
+     "SHARES_YN": false,
+     "OPTIONS_YN": false,
+     "BANKRUPTCY_YN": false,
+     "FRAUD_YN": false,
+     "LOANS_YN": false,
+     "AUDITOR_NAME": ""
+    },
+    "items": "rows",
+    "title": "TITLE.0",
+    "id": "ID",
+    "date": "FILING_DATE",
+    "label": "Idaho business entities",
+    "dict_items": true
+   }
+  ]
+ },
+ "nd_firststop": {
+  "title": "North Dakota Secretary of State business search",
+  "hosts": [
+   "firststop.sos.nd.gov"
+  ],
+  "requests": [
+   {
+    "method": "POST",
+    "url": "https://firststop.sos.nd.gov/api/Records/businesssearch",
+    "body": {
+     "SEARCH_VALUE": "{term}",
+     "STARTS_WITH_YN": false,
+     "ACTIVE_ONLY_YN": false
+    },
+    "items": "rows",
+    "title": "TITLE.0",
+    "id": "ID",
+    "date": "FILING_DATE",
+    "label": "North Dakota business entities",
+    "dict_items": true
+   }
+  ]
+ },
+ "nm_enterprise": {
+  "title": "New Mexico Secretary of State business search",
+  "hosts": [
+   "enterprise.sos.nm.gov"
+  ],
+  "requests": [
+   {
+    "method": "POST",
+    "url": "https://enterprise.sos.nm.gov/api/Records/businesssearch",
+    "body": {
+     "SEARCH_VALUE": "{term}",
+     "STARTS_WITH_YN": false,
+     "ACTIVE_ONLY_YN": false
+    },
+    "items": "rows",
+    "title": "TITLE.0",
+    "id": "ID",
+    "date": "FILING_DATE",
+    "label": "New Mexico business entities",
+    "dict_items": true
+   }
+  ]
+ },
+ "sg_gebiz": {
+  "title": "Singapore government procurement (GeBIZ awards, data.gov.sg)",
+  "hosts": [
+   "data.gov.sg",
+   "gebiz.gov.sg"
+  ],
+  "requests": [
+   {
+    "url": "https://data.gov.sg/api/action/datastore_search?resource_id=d_acde1106003906a75c3fa052592f2fcb&q={term}&limit=100",
+    "items": "result.records",
+    "title": "supplier_name",
+    "id": "tender_no",
+    "date": "award_date",
+    "label": "GeBIZ awarded tenders"
+   }
+  ]
+ },
+ "hc_mdall": {
+  "title": "Health Canada medical device licence holders (MDALL)",
+  "hosts": [
+   "health-products.canada.ca"
+  ],
+  "requests": [
+   {
+    "url": "https://health-products.canada.ca/api/medical-devices/company/?lang=en&type=json",
+    "items": "",
+    "title": "company_name",
+    "id": "company_id",
+    "label": "device licence companies (whole list, filtered by name)"
+   }
+  ]
+ },
+ "dc_business_licenses": {
+  "title": "District of Columbia basic business licences",
+  "hosts": [
+   "maps2.dcgis.dc.gov",
+   "boss.dc.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://maps2.dcgis.dc.gov/dcgis/rest/services/FEEDS/DCRA/FeatureServer/0/query?where=UPPER(ENTITYNAME)%20LIKE%20UPPER(%27%25{term}%25%27)&outFields=ENTITYNAME,ENTITYTRADENAME,LICENSESTATUS,LICENSETYPE,BUSINESSACTIVITY,PREMISEADDRESS,INITIALISSUEDATE,LICENSEENDDATE,CUSTOMERNUMBER&f=json",
+    "items": "features",
+    "title": "attributes.ENTITYNAME",
+    "id": "attributes.CUSTOMERNUMBER",
+    "date": "attributes.INITIALISSUEDATE",
+    "label": "DC business licences"
+   }
+  ]
+ },
+ "nv_gaming_licensees": {
+  "title": "Nevada Gaming Control Board location detail report (licensees)",
+  "hosts": [
+   "gaming.nv.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://publicreports-gcb.nv.gov/Publications/AjaxLDRSearch?searchName={term}&searchAccountType=&RaceBookAndSportsPool=",
+    "items": "aaData",
+    "title": "2",
+    "id": "1",
+    "label": "licensed locations by name"
+   }
+  ]
+ },
+ "ca9_opinions": {
+  "title": "U.S. Court of Appeals for the Ninth Circuit opinions (case-name search)",
+  "hosts": [
+   "cdn.ca9.uscourts.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://rf9ecr1p0i.execute-api.us-west-2.amazonaws.com/prod/opinions/search?q={term}",
+    "items": "items",
+    "title": "case_name",
+    "id": "case_num",
+    "date": "date_filed|filed_date|date",
+    "link": "{file_name}",
+    "label": "Ninth Circuit opinions by case name"
+   }
+  ]
+ },
+ "sba_datastore": {
+  "title": "SBA FOIA loan data (PPP, 7(a)/504, RRF) via the data.sba.gov datastore",
+  "hosts": [
+   "data.sba.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://data.sba.gov/api/1/datastore/query/SBA-OCA-2022-07-001/1?limit=100&offset=0&conditions%5B0%5D%5Bproperty%5D=borrowername&conditions%5B0%5D%5Bvalue%5D=%25{term}%25&conditions%5B0%5D%5Boperator%5D=like",
+    "items": "results",
+    "title": "borrowername",
+    "id": "loannumber",
+    "date": "dateapproved",
+    "label": "PPP loans (table 1)"
+   },
+   {
+    "url": "https://data.sba.gov/api/1/datastore/query/SBA-OCA-2022-07-001/2?limit=100&offset=0&conditions%5B0%5D%5Bproperty%5D=borrowername&conditions%5B0%5D%5Bvalue%5D=%25{term}%25&conditions%5B0%5D%5Boperator%5D=like",
+    "items": "results",
+    "title": "borrowername",
+    "id": "loannumber",
+    "date": "dateapproved",
+    "label": "PPP loans (table 2)"
+   },
+   {
+    "url": "https://data.sba.gov/api/1/datastore/query/SBA-OCA-2022-07-001/3?limit=100&offset=0&conditions%5B0%5D%5Bproperty%5D=borrowername&conditions%5B0%5D%5Bvalue%5D=%25{term}%25&conditions%5B0%5D%5Boperator%5D=like",
+    "items": "results",
+    "title": "borrowername",
+    "id": "loannumber",
+    "date": "dateapproved",
+    "label": "PPP loans (table 3)"
+   },
+   {
+    "url": "https://data.sba.gov/api/1/datastore/query/SBA-OCA-2022-07-001/4?limit=100&offset=0&conditions%5B0%5D%5Bproperty%5D=borrowername&conditions%5B0%5D%5Bvalue%5D=%25{term}%25&conditions%5B0%5D%5Boperator%5D=like",
+    "items": "results",
+    "title": "borrowername",
+    "id": "loannumber",
+    "date": "dateapproved",
+    "label": "PPP loans (table 4)"
+   },
+   {
+    "url": "https://data.sba.gov/api/1/datastore/query/SBA-OCA-2022-07-001/5?limit=100&offset=0&conditions%5B0%5D%5Bproperty%5D=borrowername&conditions%5B0%5D%5Bvalue%5D=%25{term}%25&conditions%5B0%5D%5Boperator%5D=like",
+    "items": "results",
+    "title": "borrowername",
+    "id": "loannumber",
+    "date": "dateapproved",
+    "label": "PPP loans (table 5)"
+   },
+   {
+    "url": "https://data.sba.gov/api/1/datastore/query/SBA-OCA-2022-07-001/6?limit=100&offset=0&conditions%5B0%5D%5Bproperty%5D=borrowername&conditions%5B0%5D%5Bvalue%5D=%25{term}%25&conditions%5B0%5D%5Boperator%5D=like",
+    "items": "results",
+    "title": "borrowername",
+    "id": "loannumber",
+    "date": "dateapproved",
+    "label": "PPP loans (table 6)"
+   },
+   {
+    "url": "https://data.sba.gov/api/1/datastore/query/SBA-OCA-2022-07-001/7?limit=100&offset=0&conditions%5B0%5D%5Bproperty%5D=borrowername&conditions%5B0%5D%5Bvalue%5D=%25{term}%25&conditions%5B0%5D%5Boperator%5D=like",
+    "items": "results",
+    "title": "borrowername",
+    "id": "loannumber",
+    "date": "dateapproved",
+    "label": "PPP loans (table 7)"
+   },
+   {
+    "url": "https://data.sba.gov/api/1/datastore/query/SBA-OCA-2022-07-001/8?limit=100&offset=0&conditions%5B0%5D%5Bproperty%5D=borrowername&conditions%5B0%5D%5Bvalue%5D=%25{term}%25&conditions%5B0%5D%5Boperator%5D=like",
+    "items": "results",
+    "title": "borrowername",
+    "id": "loannumber",
+    "date": "dateapproved",
+    "label": "PPP loans (table 8)"
+   },
+   {
+    "url": "https://data.sba.gov/api/1/datastore/query/SBA-OCA-2022-07-001/9?limit=100&offset=0&conditions%5B0%5D%5Bproperty%5D=borrowername&conditions%5B0%5D%5Bvalue%5D=%25{term}%25&conditions%5B0%5D%5Boperator%5D=like",
+    "items": "results",
+    "title": "borrowername",
+    "id": "loannumber",
+    "date": "dateapproved",
+    "label": "PPP loans (table 9)"
+   },
+   {
+    "url": "https://data.sba.gov/api/1/datastore/query/SBA-OCA-2022-07-001/10?limit=100&offset=0&conditions%5B0%5D%5Bproperty%5D=borrowername&conditions%5B0%5D%5Bvalue%5D=%25{term}%25&conditions%5B0%5D%5Boperator%5D=like",
+    "items": "results",
+    "title": "borrowername",
+    "id": "loannumber",
+    "date": "dateapproved",
+    "label": "PPP loans (table 10)"
+   },
+   {
+    "url": "https://data.sba.gov/api/1/datastore/query/SBA-OCA-2022-07-001/11?limit=100&offset=0&conditions%5B0%5D%5Bproperty%5D=borrowername&conditions%5B0%5D%5Bvalue%5D=%25{term}%25&conditions%5B0%5D%5Boperator%5D=like",
+    "items": "results",
+    "title": "borrowername",
+    "id": "loannumber",
+    "date": "dateapproved",
+    "label": "PPP loans (table 11)"
+   },
+   {
+    "url": "https://data.sba.gov/api/1/datastore/query/SBA-OCA-2022-07-001/12?limit=100&offset=0&conditions%5B0%5D%5Bproperty%5D=borrowername&conditions%5B0%5D%5Bvalue%5D=%25{term}%25&conditions%5B0%5D%5Boperator%5D=like",
+    "items": "results",
+    "title": "borrowername",
+    "id": "loannumber",
+    "date": "dateapproved",
+    "label": "PPP loans (table 12)"
+   },
+   {
+    "url": "https://data.sba.gov/api/1/datastore/query/SBA-OCA-2022-07-001/13?limit=100&offset=0&conditions%5B0%5D%5Bproperty%5D=borrowername&conditions%5B0%5D%5Bvalue%5D=%25{term}%25&conditions%5B0%5D%5Boperator%5D=like",
+    "items": "results",
+    "title": "borrowername",
+    "id": "loannumber",
+    "date": "dateapproved",
+    "label": "PPP loans (table 13)"
+   },
+   {
+    "url": "https://data.sba.gov/api/1/datastore/query/SBA-OHA-2016-08-001/1?limit=100&offset=0&conditions%5B0%5D%5Bproperty%5D=borrname&conditions%5B0%5D%5Bvalue%5D=%25{term}%25&conditions%5B0%5D%5Boperator%5D=like",
+    "items": "results",
+    "title": "borrname",
+    "id": "loannumber",
+    "date": "dateapproved",
+    "label": "7(a)/504 loans (table 1)"
+   },
+   {
+    "url": "https://data.sba.gov/api/1/datastore/query/SBA-OHA-2016-08-001/2?limit=100&offset=0&conditions%5B0%5D%5Bproperty%5D=borrname&conditions%5B0%5D%5Bvalue%5D=%25{term}%25&conditions%5B0%5D%5Boperator%5D=like",
+    "items": "results",
+    "title": "borrname",
+    "id": "loannumber",
+    "date": "dateapproved",
+    "label": "7(a)/504 loans (table 2)"
+   },
+   {
+    "url": "https://data.sba.gov/api/1/datastore/query/SBA-OHA-2016-08-001/3?limit=100&offset=0&conditions%5B0%5D%5Bproperty%5D=borrname&conditions%5B0%5D%5Bvalue%5D=%25{term}%25&conditions%5B0%5D%5Boperator%5D=like",
+    "items": "results",
+    "title": "borrname",
+    "id": "loannumber",
+    "date": "dateapproved",
+    "label": "7(a)/504 loans (table 3)"
+   },
+   {
+    "url": "https://data.sba.gov/api/1/datastore/query/SBA-OHA-2016-08-001/4?limit=100&offset=0&conditions%5B0%5D%5Bproperty%5D=borrname&conditions%5B0%5D%5Bvalue%5D=%25{term}%25&conditions%5B0%5D%5Boperator%5D=like",
+    "items": "results",
+    "title": "borrname",
+    "id": "loannumber",
+    "date": "dateapproved",
+    "label": "7(a)/504 loans (table 4)"
+   },
+   {
+    "url": "https://data.sba.gov/api/1/datastore/query/SBA-OHA-2016-08-001/5?limit=100&offset=0&conditions%5B0%5D%5Bproperty%5D=borrname&conditions%5B0%5D%5Bvalue%5D=%25{term}%25&conditions%5B0%5D%5Boperator%5D=like",
+    "items": "results",
+    "title": "borrname",
+    "id": "loannumber",
+    "date": "dateapproved",
+    "label": "7(a)/504 loans (table 5)"
+   },
+   {
+    "url": "https://data.sba.gov/api/1/datastore/query/SBA-OHA-2016-08-001/6?limit=100&offset=0&conditions%5B0%5D%5Bproperty%5D=borrname&conditions%5B0%5D%5Bvalue%5D=%25{term}%25&conditions%5B0%5D%5Boperator%5D=like",
+    "items": "results",
+    "title": "borrname",
+    "id": "loannumber",
+    "date": "dateapproved",
+    "label": "7(a)/504 loans (table 6)"
+   },
+   {
+    "url": "https://data.sba.gov/api/1/datastore/query/SBA-OCA-2022-09-001/0?limit=100&offset=0&conditions%5B0%5D%5Bproperty%5D=businessname&conditions%5B0%5D%5Bvalue%5D=%25{term}%25&conditions%5B0%5D%5Boperator%5D=like",
+    "items": "results",
+    "title": "businessname",
+    "id": "loannumber",
+    "date": "dateapproved",
+    "label": "Restaurant Revitalization Fund (table 0)"
+   }
+  ]
+ },
+ "cordis": {
+  "title": "EU CORDIS research projects",
+  "hosts": [
+   "cordis.europa.eu"
+  ],
+  "requests": [
+   {
+    "url": "https://cordis.europa.eu/api/search/results?q=contenttype%3D%27project%27%20AND%20%27{term}%27&num=10&srt=Relevance:decreasing&archived=true",
+    "items": "payload.results",
+    "match": "api",
+    "title": "title",
+    "id": "id",
+    "date": "startDate",
+    "link": "https://cordis.europa.eu/project/id/{id}",
+    "paginate": {
+     "param": "p",
+     "first": 1,
+     "step": 1,
+     "size": 10,
+     "max_pages": 5
+    },
+    "label": "CORDIS projects naming the company"
+   }
+  ]
+ },
+ "tx_franchise_taxpayers": {
+  "title": "Texas Comptroller active franchise taxpayers (instead of the paid SOS search)",
+  "hosts": [
+   "sos.texas.gov",
+   "sos.state.tx.us"
+  ],
+  "requests": [
+   {
+    "url": "https://data.texas.gov/resource/9cir-efmm.json?$where=upper(taxpayer_name)%20like%20upper(%27%25{term}%25%27)&$limit=100",
+    "items": "",
+    "title": "taxpayer_name",
+    "id": "taxpayer_number",
+    "label": "Texas franchise taxpayers (SOS file number, status)"
+   }
+  ]
+ },
+ "npi_registry": {
+  "title": "CMS NPI Registry (health-care organisations)",
+  "hosts": [
+   "download.cms.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://npiregistry.cms.hhs.gov/api/?version=2.1&organization_name={term}*&limit=200",
+    "items": "results",
+    "title": "basic.organization_name",
+    "id": "number",
+    "label": "NPI organisations"
+   }
+  ]
+ },
+ "financesone": {
+  "title": "World Bank FinancesOne contract awards",
+  "hosts": [
+   "financesone.worldbank.org",
+   "worldbank.org"
+  ],
+  "requests": [
+   {
+    "url": "https://datacatalogapi.worldbank.org/dexapps/fone/api/apiservice?datasetId=DS00005&resourceId=RS00005&type=json&top=1000&skip=0&filter=supplier%20like%20%27%25{term}%25%27",
+    "items": "data",
+    "title": "supplier",
+    "id": "borrower_contract_reference_number",
+    "date": "contract_signing_date",
+    "label": "World Bank contract awards by supplier"
+   }
+  ]
+ },
+ "hk_companies": {
+  "title": "Hong Kong Companies Registry (open data API)",
+  "hosts": [
+   "cr.gov.hk"
+  ],
+  "requests": [
+   {
+    "url": "https://data.cr.gov.hk/cr/api/api/v1/api_builder/json/local/search?query%5B0%5D%5Bkey1%5D=Comp_name&query%5B0%5D%5Bkey2%5D=begins_with&query%5B0%5D%5Bkey3%5D={term}",
+    "items": "",
+    "title": "Company_Name_English|Comp_name|English_Company_Name",
+    "id": "Brn|BRN",
+    "label": "Hong Kong local companies"
+   },
+   {
+    "url": "https://data.cr.gov.hk/cr/api/api/v1/api_builder/json/foreign/search?query%5B0%5D%5Bkey1%5D=Corp_name_full&query%5B0%5D%5Bkey2%5D=begins_with&query%5B0%5D%5Bkey3%5D={term}",
+    "items": "",
+    "title": "Corp_name_full|Corporate_Name",
+    "id": "Brn|BRN",
+    "label": "registered non-Hong Kong companies"
+   }
+  ]
+ },
+ "ch_zefix_lindas": {
+  "title": "Swiss commercial register (Zefix data on LINDAS, the federal linked-data service)",
+  "hosts": [
+   "zefix.admin.ch"
+  ],
+  "headers": {
+   "Accept": "application/sparql-results+json"
+  },
+  "requests": [
+   {
+    "url": "https://lindas.admin.ch/query?query=PREFIX%20schema%3A%20%3Chttp%3A%2F%2Fschema.org%2F%3E%20SELECT%20%3Fcompany%20%3Fname%20%3Fuid%20WHERE%20%7B%20GRAPH%20%3Chttps%3A%2F%2Flindas.admin.ch%2Ffoj%2Fzefix%3E%20%7B%20%3Fcompany%20a%20%3Chttps%3A%2F%2Fschema.ld.admin.ch%2FZefixOrganisation%3E%20%3B%20schema%3Aname%20%3Fname%20.%20OPTIONAL%20%7B%20%3Fcompany%20schema%3Aidentifier%20%3Fid%20.%20%3Fid%20schema%3Avalue%20%3Fuid%20.%20%3Fid%20schema%3Aname%20%22CompanyUID%22%20%7D%20FILTER%28CONTAINS%28LCASE%28STR%28%3Fname%29%29%2C%20LCASE%28%22{term}%22%29%29%29%20%7D%20%7D%20LIMIT%20200",
+    "items": "results.bindings",
+    "title": "name.value",
+    "id": "uid.value",
+    "link": "{company.value}",
+    "label": "Swiss companies (active)"
+   }
+  ]
+ },
+ "ee_register": {
+  "title": "Estonian e-Business Register (public autocomplete)",
+  "hosts": [
+   "rik.ee"
+  ],
+  "requests": [
+   {
+    "url": "https://ariregister.rik.ee/est/api/autocomplete?q={term}",
+    "items": "data",
+    "title": "name",
+    "id": "reg_code",
+    "link": "https://ariregister.rik.ee/eng/company/{reg_code}",
+    "label": "Estonian companies"
+   }
+  ]
+ },
+ "ca_osfi_institutions": {
+  "title": "OSFI regulated financial institutions (open.canada.ca)",
+  "hosts": [
+   "osfi-bsif.gc.ca"
+  ],
+  "requests": [
+   {
+    "url": "https://open.canada.ca/data/api/action/datastore_search?resource_id=945045fa-2de0-47d4-aad2-144d69467824&q={term}&limit=100",
+    "items": "result.records",
+    "title": "Institution Name|Name|FI Name",
+    "id": "_id",
+    "label": "OSFI-regulated institutions"
+   }
+  ]
+ },
+ "uk_ch_search": {
+  "title": "UK Companies House public search (JSON, no key)",
+  "hosts": [
+   "find-and-update.company-information.service.gov.uk",
+   "download.companieshouse.gov.uk"
+  ],
+  "headers": {
+   "Accept": "application/json"
+  },
+  "requests": [
+   {
+    "url": "https://find-and-update.company-information.service.gov.uk/search/companies?q={term}",
+    "items": "items",
+    "title": "title",
+    "id": "company_number",
+    "date": "date_of_creation",
+    "link": "https://find-and-update.company-information.service.gov.uk/company/{company_number}",
+    "label": "UK companies"
+   }
+  ]
+ },
+ "ie_cro": {
+  "title": "Ireland Companies Registration Office (CRO open data)",
+  "hosts": [
+   "cro.ie"
+  ],
+  "requests": [
+   {
+    "url": "https://opendata.cro.ie/api/3/action/datastore_search?resource_id=3fef41bc-b8f4-4b10-8434-ce51c29b1bba&q={term}&limit=100",
+    "items": "result.records",
+    "title": "company_name",
+    "id": "company_num",
+    "date": "company_reg_date",
+    "label": "Irish companies"
+   }
+  ]
+ },
+ "nrc_adams": {
+  "title": "U.S. Nuclear Regulatory Commission documents (ADAMS)",
+  "hosts": [
+   "nrc.gov"
+  ],
+  "requests": [
+   {
+    "method": "POST",
+    "url": "https://adams-search.nrc.gov/api/search",
+    "body": {
+     "q": "\"{term}\"",
+     "filters": [],
+     "legacyLibFilter": true,
+     "mainLibFilter": true,
+     "content": true,
+     "anyFilters": [],
+     "sort": "",
+     "sortDirection": 1,
+     "size": 50,
+     "skip": 0
+    },
+    "items": "results",
+    "match": "api",
+    "title": "document.DocumentTitle",
+    "id": "document.AccessionNumber",
+    "date": "document.DocumentDate",
+    "link": "{document.Url}",
+    "label": "NRC documents naming the company"
+   }
+  ]
+ },
+ "uk_cma_cases": {
+  "title": "UK Competition and Markets Authority cases (GOV.UK search API)",
+  "hosts": [
+   "gov.uk"
+  ],
+  "requests": [
+   {
+    "url": "https://www.gov.uk/api/search.json?q={term}&filter_format=cma_case&count=50&fields=title,link,public_timestamp",
+    "items": "results",
+    "match": "api",
+    "title": "title",
+    "date": "public_timestamp",
+    "link": "https://www.gov.uk{link}",
+    "label": "CMA cases"
+   }
+  ]
+ },
+ "epa_tri": {
+  "title": "EPA Toxics Release Inventory facilities (Envirofacts)",
+  "hosts": [
+   "epa.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://data.epa.gov/efservice/tri_facility/parent_co_name/containing/{TERM}/JSON",
+    "items": "",
+    "title": "facility_name|FACILITY_NAME",
+    "id": "tri_facility_id|TRI_FACILITY_ID",
+    "label": "TRI facilities by parent company"
+   },
+   {
+    "url": "https://data.epa.gov/efservice/tri_facility/facility_name/containing/{TERM}/JSON",
+    "items": "",
+    "title": "facility_name|FACILITY_NAME",
+    "id": "tri_facility_id|TRI_FACILITY_ID",
+    "label": "TRI facilities by facility name"
+   }
+  ]
+ },
+ "il_warn": {
+  "title": "Illinois WARN notices (Illinois workNet public search)",
+  "hosts": [
+   "illinoisworknet.com",
+   "ides.illinois.gov"
+  ],
+  "requests": [
+   {
+    "method": "POST",
+    "url": "https://apps.illinoisworknet.com/iebs/api/public/searchWarn",
+    "body": {
+     "search": "{term}",
+     "lastDateReportedStart": "2015-01-01T00:00:00.000Z",
+     "lastDateReportedEnd": "2030-12-31T00:00:00.000Z",
+     "dateRangeOpt": 6,
+     "statuses": [
+      4
+     ],
+     "take": 50,
+     "skip": 0,
+     "direction": "-1",
+     "page": 0,
+     "resultsView": 1,
+     "layoffTypes": [],
+     "reasons": [],
+     "eventCauses": [],
+     "naicsCodes": "1",
+     "hasWarnNotice": 0,
+     "industries": [],
+     "naics": [],
+     "cities": [],
+     "counties": [],
+     "lwias": [],
+     "edrs": [],
+     "users": [],
+     "accessList": [],
+     "distance": ".5",
+     "lat": 0,
+     "lng": 0,
+     "trade": "0",
+     "unionsInvolved": "0",
+     "column": "",
+     "columnSort": -1
+    },
+    "items": "Layoffs",
+    "title": "OrganizationName|LocationName",
+    "date": "InitialReportDate",
+    "label": "Illinois WARN notices"
+   }
+  ]
+ },
+ "tx_warn": {
+  "title": "Texas WARN notices (Texas Workforce Commission, on data.texas.gov)",
+  "hosts": [
+   "twc.texas.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://data.texas.gov/resource/8w53-c4f6.json?$where=upper(job_site_name)%20like%20upper(%27%25{term}%25%27)&$limit=100",
+    "items": "",
+    "title": "job_site_name",
+    "label": "Texas WARN notices"
+   }
+  ]
+ },
+ "va_scc": {
+  "title": "Virginia State Corporation Commission business entities (data.virginia.gov)",
+  "hosts": [
+   "cis.scc.virginia.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://data.virginia.gov/api/3/action/datastore_search?resource_id=9d79f14f-86cd-4ce2-b2da-2df005958e0d&q={term}&limit=100",
+    "items": "result.records",
+    "title": "EntityName|Name|NewName|SurvivorName",
+    "id": "EntityID|EntityId|_id",
+    "label": "Virginia SCC corporations"
+   },
+   {
+    "url": "https://data.virginia.gov/api/3/action/datastore_search?resource_id=6d55efe1-1784-414a-a38e-ce1f6b4be5fe&q={term}&limit=100",
+    "items": "result.records",
+    "title": "EntityName|Name|NewName|SurvivorName",
+    "id": "EntityID|EntityId|_id",
+    "label": "Virginia SCC LLCs"
+   },
+   {
+    "url": "https://data.virginia.gov/api/3/action/datastore_search?resource_id=77a2ff90-e9f8-401a-8a90-5970d48fdbd2&q={term}&limit=100",
+    "items": "result.records",
+    "title": "EntityName|Name|NewName|SurvivorName",
+    "id": "EntityID|EntityId|_id",
+    "label": "Virginia SCC limited partnerships"
+   },
+   {
+    "url": "https://data.virginia.gov/api/3/action/datastore_search?resource_id=883ab241-c33f-40e4-892f-03d0c9dbac4a&q={term}&limit=100",
+    "items": "result.records",
+    "title": "EntityName|Name|NewName|SurvivorName",
+    "id": "EntityID|EntityId|_id",
+    "label": "Virginia SCC general partnerships"
+   },
+   {
+    "url": "https://data.virginia.gov/api/3/action/datastore_search?resource_id=12e41bcc-f4aa-496e-bfd3-bc2329dad3c8&q={term}&limit=100",
+    "items": "result.records",
+    "title": "EntityName|Name|NewName|SurvivorName",
+    "id": "EntityID|EntityId|_id",
+    "label": "Virginia SCC business trusts"
+   },
+   {
+    "url": "https://data.virginia.gov/api/3/action/datastore_search?resource_id=bdfc77b5-b455-494a-96d6-6d010914994b&q={term}&limit=100",
+    "items": "result.records",
+    "title": "EntityName|Name|NewName|SurvivorName",
+    "id": "EntityID|EntityId|_id",
+    "label": "Virginia SCC name history"
+   },
+   {
+    "url": "https://data.virginia.gov/api/3/action/datastore_search?resource_id=dc561c6f-45e7-464d-bf51-bc36e63baa2b&q={term}&limit=100",
+    "items": "result.records",
+    "title": "EntityName|Name|NewName|SurvivorName",
+    "id": "EntityID|EntityId|_id",
+    "label": "Virginia SCC mergers"
+   },
+   {
+    "url": "https://data.virginia.gov/api/3/action/datastore_search?resource_id=8b82f092-64c3-48c9-bc51-d6883a9f099e&q={term}&limit=100",
+    "items": "result.records",
+    "title": "EntityName|Name|NewName|SurvivorName",
+    "id": "EntityID|EntityId|_id",
+    "label": "Virginia SCC amendments"
+   }
+  ]
+ },
+ "fmcsa_census": {
+  "title": "FMCSA carrier census (data.transportation.gov, instead of blocked SAFER)",
+  "hosts": [
+   "safer.fmcsa.dot.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://data.transportation.gov/resource/az4n-8mr2.json?$where=upper(legal_name)%20like%20upper(%27%25{term}%25%27)%20OR%20upper(dba_name)%20like%20upper(%27%25{term}%25%27)&$select=dot_number,legal_name,dba_name,phy_city,phy_state,status_code,power_units,total_drivers,carrier_operation&$limit=100",
+    "items": "",
+    "title": "legal_name",
+    "id": "dot_number",
+    "label": "motor carriers"
+   }
+  ]
+ },
+ "co_sos_entities": {
+  "title": "Colorado business entities (data.colorado.gov)",
+  "hosts": [
+   "sos.state.co.us",
+   "coloradosos.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://data.colorado.gov/resource/4ykn-tg5h.json?$where=upper(entityname)%20like%20upper(%27%25{term}%25%27)&$limit=200",
+    "items": "",
+    "title": "entityname",
+    "id": "entityid",
+    "label": "Colorado entities"
+   }
+  ]
+ },
+ "pa_dos_entities": {
+  "title": "Pennsylvania registered businesses (data.pa.gov)",
+  "hosts": [
+   "file.dos.pa.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://data.pa.gov/resource/xvd7-5r2c.json?$where=upper(business_name_source_)%20like%20upper(%27%25{term}%25%27)&$limit=200",
+    "items": "",
+    "title": "business_name_source_",
+    "id": "filing_number",
+    "label": "PA businesses"
+   }
+  ]
+ },
+ "co_rues": {
+  "title": "Colombia RUES company register (datos.gov.co)",
+  "hosts": [
+   "rues.org.co"
+  ],
+  "requests": [
+   {
+    "url": "https://www.datos.gov.co/resource/c82u-588k.json?$where=upper(razon_social)%20like%20upper(%27%25{term}%25%27)&$limit=200",
+    "items": "",
+    "title": "razon_social",
+    "id": "nit",
+    "label": "Colombian companies"
+   }
+  ]
+ },
+ "ma_cthru": {
+  "title": "Massachusetts state payments (CTHRU)",
+  "hosts": [
+   "cthruspending.mass.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://cthru.data.socrata.com/resource/pegc-naaa.json?$where=starts_with(vendor,%27{TERM}%27)&$limit=1000",
+    "items": "",
+    "title": "vendor",
+    "id": "base_id",
+    "label": "MA payments"
+   }
+  ]
+ },
+ "usac_providers": {
+  "title": "USAC service providers and E-Rate commitments",
+  "hosts": [
+   "publicdata.usac.org"
+  ],
+  "requests": [
+   {
+    "url": "https://datahub.usac.org/resource/xcy2-bdid.json?$where=starts_with(upper(service_provider_name),%27{TERM}%27)",
+    "items": "",
+    "title": "service_provider_name",
+    "id": "spin",
+    "label": "USAC providers"
+   },
+   {
+    "url": "https://datahub.usac.org/resource/avi8-svp9.json?$where=starts_with(upper(spin_name),%27{TERM}%27)&$limit=1000",
+    "items": "",
+    "title": "spin_name",
+    "label": "E-Rate commitments by provider"
+   }
+  ]
+ },
+ "cihr_funding": {
+  "title": "CIHR funding decisions (Canada)",
+  "hosts": [
+   "webapps.cihr-irsc.gc.ca"
+  ],
+  "requests": [
+   {
+    "url": "https://webapps.cihr-irsc.gc.ca/decisions/sq?core=fdd_en&wt=json&q=*:*&fq=acallText:%22{term}%22&start=0&rows=100&fl=name,projecttitle,orgnameinp2,partnername,programname2,competitiondate,cihramount2,id",
+    "items": "response.docs",
+    "match": "api",
+    "title": "projecttitle",
+    "id": "id",
+    "date": "competitiondate",
+    "label": "CIHR decisions"
+   }
+  ]
+ },
+ "westpoint_repo": {
+  "title": "West Point repository (moved from usmalibrary)",
+  "hosts": [
+   "digitalcommons.usmalibrary.org"
+  ],
+  "requests": [
+   {
+    "url": "https://athena.westpoint.edu/server/api/discover/search/objects?query=%22{term}%22&dsoType=ITEM&size=50",
+    "items": "_embedded.searchResult._embedded.objects",
+    "match": "api",
+    "title": "_embedded.indexableObject.name",
+    "id": "_embedded.indexableObject.uuid",
+    "label": "West Point items"
+   }
+  ]
+ },
+ "wa_des_contracts": {
+  "title": "Washington DES statewide contracts",
+  "hosts": [
+   "des.wa.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://apps.des.wa.gov/DESContracts/api/Contracts/GetByKeywords/{term}",
+    "items": "",
+    "match": "api",
+    "title": "Title|ContractTitle|title",
+    "id": "ContractNumber|contractNumber",
+    "label": "WA statewide contracts"
+   }
+  ]
+ },
+ "ri_courts": {
+  "title": "Rhode Island courts opinions and decisions",
+  "hosts": [
+   "courts.ri.gov"
+  ],
+  "headers": {
+   "Accept": "application/json;odata=nometadata"
+  },
+  "requests": [
+   {
+    "url": "https://www.courts.ri.gov/_api/search/query?querytext=%27%22{term}%22%20(path:%22https://www.courts.ri.gov/Opinions%22%20OR%20path:%22https://www.courts.ri.gov/Decisions%22)%27&rowlimit=50&selectproperties=%27Title,Path,LastModifiedTime%27",
+    "items": "PrimaryQueryResult.RelevantResults.Table.Rows",
+    "match": "api",
+    "title": "Cells.2.Value|Cells.0.Value",
+    "label": "RI opinions"
+   }
+  ]
+ },
+ "uspto_tmsearch": {
+  "title": "USPTO trademark search by owner",
+  "hosts": [
+   "tmsearch.uspto.gov"
+  ],
+  "requests": [
+   {
+    "method": "POST",
+    "url": "https://tmsearch.uspto.gov/prod-stage-v1-0-0/tmsearch",
+    "body": {
+     "query": {
+      "match_phrase": {
+       "ownerName": "{term}"
+      }
+     },
+     "size": 100,
+     "from": 0,
+     "_source": [
+      "wordmark",
+      "ownerName",
+      "registrationNumber",
+      "alive",
+      "statusDescription",
+      "filedDate"
+     ]
+    },
+    "items": "hits.hits",
+    "title": "_source.wordmark",
+    "id": "_id",
+    "date": "_source.filedDate",
+    "label": "trademarks by owner"
+   }
+  ]
+ },
+ "au_asic": {
+  "title": "ASIC company register (data.gov.au)",
+  "hosts": [
+   "asic.gov.au"
+  ],
+  "requests": [
+   {
+    "url": "https://data.gov.au/data/api/3/action/datastore_search?resource_id=5c3914e6-413e-4a2c-b890-bf8efe3eabf2&q={term}&limit=100",
+    "items": "result.records",
+    "title": "Company Name|COMPANY_NAME",
+    "id": "ACN|_id",
+    "label": "Australian companies"
+   }
+  ]
+ },
+ "il_companies": {
+  "title": "Israel companies register (data.gov.il)",
+  "hosts": [
+   "gov.il"
+  ],
+  "requests": [
+   {
+    "url": "https://data.gov.il/api/3/action/datastore_search?resource_id=f004176c-b85f-4542-8901-7b3176f9a054&q={term}&limit=100",
+    "items": "result.records",
+    "title": "\u05e9\u05dd \u05d7\u05d1\u05e8\u05d4 \u05d1\u05d0\u05e0\u05d2\u05dc\u05d9\u05ea|\u05e9\u05dd \u05d7\u05d1\u05e8\u05d4",
+    "id": "\u05de\u05e1\u05e4\u05e8 \u05d7\u05d1\u05e8\u05d4|_id",
+    "label": "Israeli companies"
+   }
+  ]
+ },
+ "ca_cbr_search": {
+  "title": "Canada's Business Registries search (federal + provinces)",
+  "hosts": [
+   "ised-isde.canada.ca"
+  ],
+  "requests": [
+   {
+    "url": "https://ised-isde.canada.ca/cbr/srch/api/v1/search?q={term}&lang=en",
+    "items": "docs",
+    "title": "Company_Name",
+    "id": "MRAS_ID|Juri_ID",
+    "date": "Date_Incorporated",
+    "label": "Canada Business Registries (max 25 a query)"
+   }
+  ]
+ },
+ "ec_competition_cases": {
+  "title": "European Commission competition cases (antitrust, mergers, state aid, DMA)",
+  "hosts": [
+   "competition-cases.ec.europa.eu"
+  ],
+  "requests": [
+   {
+    "method": "POST",
+    "url": "https://webgate.ec.europa.eu/es/search-api/rest/search/grouped?apiKey=CS_PROD_ODSE_PROD&text={term}&pageNumber=1&pageSize=100",
+    "body_raw": "--govportalRestA7f3\r\nContent-Disposition: form-data; name=\"query\"\r\nContent-Type: application/json\r\n\r\n{\"bool\": {\"must\": [{\"term\": {\"metadataType\": \"METADATA_CASE\"}}]}}\r\n--govportalRestA7f3--\r\n",
+    "content_type": "multipart/form-data; boundary=govportalRestA7f3",
+    "items": "results",
+    "title": "metadata.caseTitle.0|metadata.caseTitle|content",
+    "id": "metadata.caseNumber.0|metadata.caseNumber",
+    "date": "metadata.caseLastDecisionDate.0|metadata.caseLastDecisionDate",
+    "link": "https://competition-cases.ec.europa.eu/cases/{metadata.caseNumber.0}",
+    "label": "EC competition cases"
+   }
+  ]
+ },
+ "in_cci_combinations": {
+  "title": "Competition Commission of India combination orders (Section 31)",
+  "hosts": [
+   "cci.gov.in"
+  ],
+  "headers": {
+   "X-Requested-With": "XMLHttpRequest"
+  },
+  "requests": [
+   {
+    "url": "https://www.cci.gov.in/combination/orders-section31?draw=1&start=0&length=100&search%5Bvalue%5D={term}&search%5Bregex%5D=false&columns%5B0%5D%5Bdata%5D=DT_RowIndex&columns%5B0%5D%5Bname%5D=DT_RowIndex&columns%5B0%5D%5Bsearchable%5D=true&columns%5B0%5D%5Borderable%5D=true&columns%5B0%5D%5Bsearch%5D%5Bvalue%5D=&columns%5B0%5D%5Bsearch%5D%5Bregex%5D=false&columns%5B1%5D%5Bdata%5D=combination_no&columns%5B1%5D%5Bname%5D=combination_no&columns%5B1%5D%5Bsearchable%5D=true&columns%5B1%5D%5Borderable%5D=true&columns%5B1%5D%5Bsearch%5D%5Bvalue%5D=&columns%5B1%5D%5Bsearch%5D%5Bregex%5D=false&columns%5B2%5D%5Bdata%5D=party_name&columns%5B2%5D%5Bname%5D=party_name&columns%5B2%5D%5Bsearchable%5D=true&columns%5B2%5D%5Borderable%5D=true&columns%5B2%5D%5Bsearch%5D%5Bvalue%5D=&columns%5B2%5D%5Bsearch%5D%5Bregex%5D=false&columns%5B3%5D%5Bdata%5D=form_type&columns%5B3%5D%5Bname%5D=form_type&columns%5B3%5D%5Bsearchable%5D=true&columns%5B3%5D%5Borderable%5D=true&columns%5B3%5D%5Bsearch%5D%5Bvalue%5D=&columns%5B3%5D%5Bsearch%5D%5Bregex%5D=false&columns%5B4%5D%5Bdata%5D=notification_date&columns%5B4%5D%5Bname%5D=notification_date&columns%5B4%5D%5Bsearchable%5D=true&columns%5B4%5D%5Borderable%5D=true&columns%5B4%5D%5Bsearch%5D%5Bvalue%5D=&columns%5B4%5D%5Bsearch%5D%5Bregex%5D=false&columns%5B5%5D%5Bdata%5D=order_status&columns%5B5%5D%5Bname%5D=order_status&columns%5B5%5D%5Bsearchable%5D=true&columns%5B5%5D%5Borderable%5D=true&columns%5B5%5D%5Bsearch%5D%5Bvalue%5D=&columns%5B5%5D%5Bsearch%5D%5Bregex%5D=false&columns%5B6%5D%5Bdata%5D=decision_date&columns%5B6%5D%5Bname%5D=decision_date&columns%5B6%5D%5Bsearchable%5D=true&columns%5B6%5D%5Borderable%5D=true&columns%5B6%5D%5Bsearch%5D%5Bvalue%5D=&columns%5B6%5D%5Bsearch%5D%5Bregex%5D=false&columns%5B7%5D%5Bdata%5D=summary_files&columns%5B7%5D%5Bname%5D=summary_files&columns%5B7%5D%5Bsearchable%5D=true&columns%5B7%5D%5Borderable%5D=true&columns%5B7%5D%5Bsearch%5D%5Bvalue%5D=&columns%5B7%5D%5Bsearch%5D%5Bregex%5D=false&columns%5B8%5D%5Bdata%5D=order_files&columns%5B8%5D%5Bname%5D=order_files&columns%5B8%5D%5Bsearchable%5D=true&columns%5B8%5D%5Borderable%5D=true&columns%5B8%5D%5Bsearch%5D%5Bvalue%5D=&columns%5B8%5D%5Bsearch%5D%5Bregex%5D=false",
+    "items": "data",
+    "title": "party_name",
+    "id": "combination_no",
+    "date": "decision_date|notification_date",
+    "label": "CCI combination orders u/s 31"
+   }
+  ]
+ },
+ "tw_gcis_companies": {
+  "title": "Taiwan MOEA GCIS company register (open data API, Chinese names)",
+  "hosts": [
+   "findbiz.nat.gov.tw"
+  ],
+  "requests": [
+   {
+    "url": "https://data.gcis.nat.gov.tw/od/data/api/6BBA2268-1367-4B42-9CCA-BC17499EBE8C?$format=json&$filter=Company_Name%20like%20{term}%20and%20Company_Status%20eq%2001&$skip=0&$top=100",
+    "items": "",
+    "title": "Company_Name",
+    "id": "Business_Accounting_NO",
+    "date": "Company_Setup_Date",
+    "label": "Taiwan GCIS companies (active)"
+   }
+  ]
+ },
+ "us_occ_enforcement": {
+  "title": "OCC enforcement actions search",
+  "hosts": [
+   "apps.occ.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://apps.occ.gov/EASearch/api/WebSearch/Actions?q={term}",
+    "items": "",
+    "title": "BankName|CompanyName",
+    "id": "DocketNumber|DocumentNumber",
+    "date": "CompleteDate",
+    "link": "https://www.occ.gov/static/enforcement-actions/ea{DocumentNumber}.pdf",
+    "label": "OCC enforcement actions"
+   }
+  ]
+ },
+ "us_arpae_projects": {
+  "title": "ARPA-E projects (Drupal JSON:API index)",
+  "hosts": [
+   "arpa-e.energy.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://arpa-e.energy.gov/JSONAPI/custom/index/project?page%5Boffset%5D=0&page%5Blimit%5D=50&filter%5Bfulltext%5D={term}",
+    "paginate": {
+     "param": "page%5Boffset%5D",
+     "step": 50,
+     "size": 50,
+     "max_pages": 6
+    },
+    "items": "data",
+    "title": "attributes.title",
+    "id": "attributes.drupal_internal__nid",
+    "date": "attributes.date",
+    "link": "https://arpa-e.energy.gov{attributes.redirect_url}",
+    "label": "ARPA-E projects"
+   }
+  ]
+ },
+ "tx_lbb_contracts_hhs": {
+  "title": "Texas LBB Contracts Database (all agencies; HHSC rows have Agency Health and Human Services)",
+  "hosts": [
+   "contracts.hhs.texas.gov"
+  ],
+  "requests": [
+   {
+    "method": "POST",
+    "url": "https://contracts.lbb.texas.gov/_dash-update-component",
+    "body": {
+     "output": "..dataframe-output.getRowsResponse...total-agencies-output.children...total-contracts-output.children...total-value-output.children...active-agencies-output.children...active-contracts-output.children...active-value-output.children...last-request.data..",
+     "outputs": [
+      {
+       "id": "dataframe-output",
+       "property": "getRowsResponse"
+      },
+      {
+       "id": "total-agencies-output",
+       "property": "children"
+      },
+      {
+       "id": "total-contracts-output",
+       "property": "children"
+      },
+      {
+       "id": "total-value-output",
+       "property": "children"
+      },
+      {
+       "id": "active-agencies-output",
+       "property": "children"
+      },
+      {
+       "id": "active-contracts-output",
+       "property": "children"
+      },
+      {
+       "id": "active-value-output",
+       "property": "children"
+      },
+      {
+       "id": "last-request",
+       "property": "data"
+      }
+     ],
+     "inputs": [
+      {
+       "id": "dataframe-output",
+       "property": "getRowsRequest",
+       "value": {
+        "startRow": 0,
+        "endRow": 500,
+        "sortModel": [],
+        "filterModel": {
+         "Vendor": {
+          "filterType": "text",
+          "type": "contains",
+          "filter": "{term}"
+         }
+        }
+       }
+      }
+     ],
+     "changedPropIds": [
+      "dataframe-output.getRowsRequest"
+     ],
+     "parsedChangedPropsIds": [
+      "dataframe-output.getRowsRequest"
+     ]
+    },
+    "items": "response.dataframe-output.getRowsResponse.rowData",
+    "title": "Vendor",
+    "id": "Contract",
+    "date": "Award_Date",
+    "link": "{Link}",
+    "label": "Texas LBB contracts (all agencies)"
+   }
+  ]
+ },
+ "dc_dlcp_licenses": {
+  "title": "District of Columbia basic business licences (DLCP, DC GIS feed)",
+  "hosts": [
+   "dlcp.dc.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://maps2.dcgis.dc.gov/dcgis/rest/services/FEEDS/DCRA/FeatureServer/0/query?where=UPPER(ENTITYNAME)%20LIKE%20%27%25{TERM}%25%27&outFields=ENTITYNAME,ENTITYTRADENAME,LICENSESTATUS,LICENSETYPE,BUSINESSACTIVITY,PREMISEADDRESS,INITIALISSUEDATE,LICENSEENDDATE,CUSTOMERNUMBER&f=json",
+    "items": "features",
+    "title": "attributes.ENTITYNAME",
+    "id": "attributes.CUSTOMERNUMBER",
+    "date": "attributes.INITIALISSUEDATE",
+    "label": "DC business licences"
+   }
+  ]
+ },
+ "us_ferc_elibrary": {
+  "title": "FERC eLibrary documents authored by the company",
+  "hosts": [
+   "elibrary.ferc.gov"
+  ],
+  "requests": [
+   {
+    "method": "POST",
+    "url": "https://elibrary.ferc.gov/eLibraryWebAPI/api/Search/AdvancedSearch",
+    "body": {
+     "searchText": "*",
+     "searchFullText": true,
+     "searchDescription": true,
+     "dateSearches": [],
+     "relativeDateSearches": [],
+     "categories": [],
+     "libraries": [],
+     "documentClass": [],
+     "affiliations": [
+      {
+       "afType": "AUTHOR",
+       "affiliation": "{term}",
+       "lastName": "",
+       "firstInitial": "",
+       "middleInitial": ""
+      }
+     ],
+     "docketSearches": [],
+     "fedRegisterCite": null,
+     "fedCourtCaseNumber": null,
+     "fercCite": null,
+     "accessionNumber": null,
+     "opinion": null,
+     "orderNumber": null,
+     "docketed": null,
+     "parentAccessionNumber": null,
+     "eFiling": false,
+     "availability": [],
+     "resultsPerPage": 100,
+     "curPage": 0,
+     "sortBy": "",
+     "groupBy": "NONE",
+     "idolResultID": "",
+     "allDates": true
+    },
+    "items": "searchHits",
+    "title": "description",
+    "id": "acesssionNumber",
+    "date": "filedDate|issuedDate|postedDate",
+    "link": "https://elibrary.ferc.gov/eLibrary/filelist?accession_number={acesssionNumber}",
+    "label": "FERC eLibrary (author affiliation)"
+   }
+  ]
+ },
+ "us_doj_press": {
+  "title": "U.S. Department of Justice press releases (title search)",
+  "hosts": [
+   "justice.gov"
+  ],
+  "headers": {
+   "Accept": "application/json"
+  },
+  "requests": [
+   {
+    "url": "https://www.justice.gov/api/v1/press_releases.json?pagesize=50&page=0&parameters%5Btitle%5D={term}",
+    "items": "results",
+    "title": "title",
+    "id": "uuid",
+    "date": "date",
+    "link": "{url}",
+    "label": "DOJ press releases"
+   }
+  ]
+ },
+ "us_sba_small_business_search": {
+  "title": "SBA Small Business Search (certifications profiles)",
+  "hosts": [
+   "search.certifications.sba.gov"
+  ],
+  "requests": [
+   {
+    "method": "POST",
+    "url": "https://search.certifications.sba.gov/_api/v2/search",
+    "body": {
+     "searchProfiles": {
+      "searchTerm": "{term}"
+     },
+     "location": {
+      "states": [],
+      "zipCodes": [],
+      "counties": [],
+      "districts": [],
+      "msas": []
+     },
+     "sbaCertifications": {
+      "activeCerts": [],
+      "isPreviousCert": false,
+      "operatorType": "Or"
+     },
+     "naics": {
+      "codes": [],
+      "isPrimary": false,
+      "operatorType": "Or"
+     },
+     "selfCertifications": {
+      "certifications": [],
+      "operatorType": "Or"
+     },
+     "keywords": {
+      "list": [],
+      "operatorType": "Or"
+     },
+     "lastUpdated": {
+      "date": {
+       "label": "Anytime",
+       "value": "anytime"
+      }
+     },
+     "samStatus": {
+      "isActiveSAM": false
+     },
+     "qualityAssuranceStandards": {
+      "qas": []
+     },
+     "bondingLevels": {
+      "constructionIndividual": "",
+      "constructionAggregate": "",
+      "serviceIndividual": "",
+      "serviceAggregate": ""
+     },
+     "businessSize": {
+      "relationOperator": "at-least",
+      "numberOfEmployees": ""
+     },
+     "annualRevenue": {
+      "relationOperator": "at-least",
+      "annualGrossRevenue": ""
+     },
+     "entityDetailId": ""
+    },
+    "items": "results",
+    "title": "legal_business_name",
+    "id": "uei",
+    "date": "last_update_date",
+    "label": "SBA small business profiles"
+   }
+  ]
+ },
+ "or_active_businesses": {
+  "title": "Oregon Secretary of State active businesses (data.oregon.gov)",
+  "hosts": [
+   "sos.oregon.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://data.oregon.gov/resource/tckn-sxa6.json?$where=upper(business_name)%20like%20%27%25{TERM}%25%27&$limit=1000",
+    "items": "",
+    "title": "business_name",
+    "id": "registry_number",
+    "date": "registry_date",
+    "link": "{business_details.url}",
+    "label": "Oregon active businesses"
+   }
+  ]
+ },
+ "us_uscis_h1b_hub": {
+  "title": "USCIS H-1B Employer Data Hub (Tableau CSV, exact petitioner name)",
+  "hosts": [
+   "uscis.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://bigdataanalyticspub-sb.uscis.dhs.gov/views/H1BEmployerDataHub-Final/H1B-EmployerDataHub.csv?Employer%20(Petitioner)%20Name={TERM}",
+    "format": "csv_scan",
+    "title": "row.0",
+    "id": "row.0",
+    "label": "H-1B employer approvals"
+   }
+  ]
+ },
+ "us_taxcourt_dawson": {
+  "title": "U.S. Tax Court DAWSON case search by petitioner",
+  "hosts": [
+   "ustaxcourt.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://public-api.dawson.ustaxcourt.gov/public-api/search?petitionerName={term}",
+    "items": "results",
+    "title": "caseCaption",
+    "id": "docketNumberWithSuffix",
+    "date": "receivedAt",
+    "link": "https://dawson.ustaxcourt.gov/case-detail/{docketNumber}",
+    "label": "Tax Court cases"
+   }
+  ]
+ },
+ "ch_zefix_web": {
+  "title": "Swiss commercial register (Zefix web-app search API)",
+  "hosts": [
+   "zefix.ch"
+  ],
+  "requests": [
+   {
+    "method": "POST",
+    "url": "https://www.zefix.ch/ZefixREST/api/v1/firm/search.json",
+    "body": {
+     "name": "{term}",
+     "languageKey": "en",
+     "maxEntries": 100,
+     "offset": 0,
+     "deletedFirms": true,
+     "formerNames": true
+    },
+    "items": "list",
+    "title": "name",
+    "id": "uidFormatted|uid",
+    "date": "shabDate",
+    "link": "https://www.zefix.ch/en/search/entity/list/firm/{ehraid}",
+    "label": "Swiss firms (Zefix)"
+   }
+  ]
+ },
+ "eu_ctis_trials": {
+  "title": "EU Clinical Trials Information System (CTIS, EMA) by sponsor",
+  "hosts": [
+   "ema.europa.eu"
+  ],
+  "requests": [
+   {
+    "method": "POST",
+    "url": "https://euclinicaltrials.eu/ctis-public-api/search",
+    "body": {
+     "pagination": {
+      "page": 1,
+      "size": 100
+     },
+     "sort": {
+      "property": "decisionDate",
+      "direction": "DESC"
+     },
+     "searchCriteria": {
+      "sponsor": "{term}"
+     }
+    },
+    "items": "data",
+    "title": "ctTitle|shortTitle",
+    "id": "ctNumber",
+    "date": "decisionDate",
+    "link": "https://euclinicaltrials.eu/search-for-clinical-trials/?lang=en&EUCT={ctNumber}",
+    "label": "EU clinical trials by sponsor"
+   }
+  ]
+ },
+ "in_indiacode": {
+  "title": "India Code (legislation repository, DSpace search)",
+  "hosts": [
+   "indiacode.nic.in"
+  ],
+  "requests": [
+   {
+    "url": "https://indiacode.gov.in/server/api/discover/search/objects?query=%22{term}%22&sort=score,DESC&page=0&size=100",
+    "items": "_embedded.searchResult._embedded.objects",
+    "title": "_embedded.indexableObject.name",
+    "id": "_embedded.indexableObject.handle",
+    "link": "https://indiacode.gov.in/handle/{_embedded.indexableObject.handle}",
+    "label": "India Code acts and notifications"
+   }
+  ]
+ },
+ "sg_acra_entities": {
+  "title": "Singapore ACRA information on corporate entities (data.gov.sg): UEN, status, type, address",
+  "hosts": [
+   "acra.gov.sg",
+   "api-production.data.gov.sg"
+  ],
+  "requests": [
+   {
+    "letter": "A",
+    "url": "https://data.gov.sg/api/action/datastore_search?resource_id=d_8575e84912df3c28995b8e6e0e05205a&q={term}&limit=100",
+    "items": "result.records",
+    "title": "entity_name",
+    "id": "uen",
+    "date": "registration_incorporation_date",
+    "label": "Singapore ACRA corporate entities (A)"
+   },
+   {
+    "letter": "B",
+    "url": "https://data.gov.sg/api/action/datastore_search?resource_id=d_3a3807c023c61ddfba947dc069eb53f2&q={term}&limit=100",
+    "items": "result.records",
+    "title": "entity_name",
+    "id": "uen",
+    "date": "registration_incorporation_date",
+    "label": "Singapore ACRA corporate entities (B)"
+   },
+   {
+    "letter": "C",
+    "url": "https://data.gov.sg/api/action/datastore_search?resource_id=d_c0650f23e94c42e7a20921f4c5b75c24&q={term}&limit=100",
+    "items": "result.records",
+    "title": "entity_name",
+    "id": "uen",
+    "date": "registration_incorporation_date",
+    "label": "Singapore ACRA corporate entities (C)"
+   },
+   {
+    "letter": "D",
+    "url": "https://data.gov.sg/api/action/datastore_search?resource_id=d_acbc938ec77af18f94cecc4a7c9ec720&q={term}&limit=100",
+    "items": "result.records",
+    "title": "entity_name",
+    "id": "uen",
+    "date": "registration_incorporation_date",
+    "label": "Singapore ACRA corporate entities (D)"
+   },
+   {
+    "letter": "E",
+    "url": "https://data.gov.sg/api/action/datastore_search?resource_id=d_124a9bd407c7a25f8335b93b86e50fdd&q={term}&limit=100",
+    "items": "result.records",
+    "title": "entity_name",
+    "id": "uen",
+    "date": "registration_incorporation_date",
+    "label": "Singapore ACRA corporate entities (E)"
+   },
+   {
+    "letter": "F",
+    "url": "https://data.gov.sg/api/action/datastore_search?resource_id=d_4526d47d6714d3b052eed4a30b8b1ed6&q={term}&limit=100",
+    "items": "result.records",
+    "title": "entity_name",
+    "id": "uen",
+    "date": "registration_incorporation_date",
+    "label": "Singapore ACRA corporate entities (F)"
+   },
+   {
+    "letter": "G",
+    "url": "https://data.gov.sg/api/action/datastore_search?resource_id=d_b58303c68e9cf0d2ae93b73ffdbfbfa1&q={term}&limit=100",
+    "items": "result.records",
+    "title": "entity_name",
+    "id": "uen",
+    "date": "registration_incorporation_date",
+    "label": "Singapore ACRA corporate entities (G)"
+   },
+   {
+    "letter": "H",
+    "url": "https://data.gov.sg/api/action/datastore_search?resource_id=d_fa2ed456cf2b8597bb7e064b08fc3c7c&q={term}&limit=100",
+    "items": "result.records",
+    "title": "entity_name",
+    "id": "uen",
+    "date": "registration_incorporation_date",
+    "label": "Singapore ACRA corporate entities (H)"
+   },
+   {
+    "letter": "I",
+    "url": "https://data.gov.sg/api/action/datastore_search?resource_id=d_85518d970b8178975850457f60f1e738&q={term}&limit=100",
+    "items": "result.records",
+    "title": "entity_name",
+    "id": "uen",
+    "date": "registration_incorporation_date",
+    "label": "Singapore ACRA corporate entities (I)"
+   },
+   {
+    "letter": "J",
+    "url": "https://data.gov.sg/api/action/datastore_search?resource_id=d_478f45a9c541cbe679ca55d1cd2b970b&q={term}&limit=100",
+    "items": "result.records",
+    "title": "entity_name",
+    "id": "uen",
+    "date": "registration_incorporation_date",
+    "label": "Singapore ACRA corporate entities (J)"
+   },
+   {
+    "letter": "K",
+    "url": "https://data.gov.sg/api/action/datastore_search?resource_id=d_5573b0db0575db32190a2ad27919a7aa&q={term}&limit=100",
+    "items": "result.records",
+    "title": "entity_name",
+    "id": "uen",
+    "date": "registration_incorporation_date",
+    "label": "Singapore ACRA corporate entities (K)"
+   },
+   {
+    "letter": "L",
+    "url": "https://data.gov.sg/api/action/datastore_search?resource_id=d_a2141adf93ec2a3c2ec2837b78d6d46e&q={term}&limit=100",
+    "items": "result.records",
+    "title": "entity_name",
+    "id": "uen",
+    "date": "registration_incorporation_date",
+    "label": "Singapore ACRA corporate entities (L)"
+   },
+   {
+    "letter": "M",
+    "url": "https://data.gov.sg/api/action/datastore_search?resource_id=d_9af9317c646a1c881bb5591c91817cc6&q={term}&limit=100",
+    "items": "result.records",
+    "title": "entity_name",
+    "id": "uen",
+    "date": "registration_incorporation_date",
+    "label": "Singapore ACRA corporate entities (M)"
+   },
+   {
+    "letter": "N",
+    "url": "https://data.gov.sg/api/action/datastore_search?resource_id=d_67e99e6eabc4aad9b5d48663b579746a&q={term}&limit=100",
+    "items": "result.records",
+    "title": "entity_name",
+    "id": "uen",
+    "date": "registration_incorporation_date",
+    "label": "Singapore ACRA corporate entities (N)"
+   },
+   {
+    "letter": "O",
+    "url": "https://data.gov.sg/api/action/datastore_search?resource_id=d_5c4ef48b025fdfbc80056401f06e3df9&q={term}&limit=100",
+    "items": "result.records",
+    "title": "entity_name",
+    "id": "uen",
+    "date": "registration_incorporation_date",
+    "label": "Singapore ACRA corporate entities (O)"
+   },
+   {
+    "letter": "Others",
+    "url": "https://data.gov.sg/api/action/datastore_search?resource_id=d_300ddc8da4e8f7bdc1bfc62d0d99e2e7&q={term}&limit=100",
+    "items": "result.records",
+    "title": "entity_name",
+    "id": "uen",
+    "date": "registration_incorporation_date",
+    "label": "Singapore ACRA corporate entities (Others)"
+   },
+   {
+    "letter": "P",
+    "url": "https://data.gov.sg/api/action/datastore_search?resource_id=d_181005ca270b45408b4cdfc954980ca2&q={term}&limit=100",
+    "items": "result.records",
+    "title": "entity_name",
+    "id": "uen",
+    "date": "registration_incorporation_date",
+    "label": "Singapore ACRA corporate entities (P)"
+   },
+   {
+    "letter": "Q",
+    "url": "https://data.gov.sg/api/action/datastore_search?resource_id=d_4130f1d9d365d9f1633536e959f62bb7&q={term}&limit=100",
+    "items": "result.records",
+    "title": "entity_name",
+    "id": "uen",
+    "date": "registration_incorporation_date",
+    "label": "Singapore ACRA corporate entities (Q)"
+   },
+   {
+    "letter": "R",
+    "url": "https://data.gov.sg/api/action/datastore_search?resource_id=d_2b8c54b2a490d2fa36b925289e5d9572&q={term}&limit=100",
+    "items": "result.records",
+    "title": "entity_name",
+    "id": "uen",
+    "date": "registration_incorporation_date",
+    "label": "Singapore ACRA corporate entities (R)"
+   },
+   {
+    "letter": "S",
+    "url": "https://data.gov.sg/api/action/datastore_search?resource_id=d_df7d2d661c0c11a7c367c9ee4bf896c1&q={term}&limit=100",
+    "items": "result.records",
+    "title": "entity_name",
+    "id": "uen",
+    "date": "registration_incorporation_date",
+    "label": "Singapore ACRA corporate entities (S)"
+   },
+   {
+    "letter": "T",
+    "url": "https://data.gov.sg/api/action/datastore_search?resource_id=d_72f37e5c5d192951ddc5513c2b134482&q={term}&limit=100",
+    "items": "result.records",
+    "title": "entity_name",
+    "id": "uen",
+    "date": "registration_incorporation_date",
+    "label": "Singapore ACRA corporate entities (T)"
+   },
+   {
+    "letter": "U",
+    "url": "https://data.gov.sg/api/action/datastore_search?resource_id=d_0cc5f52a1f298b916f317800251057f3&q={term}&limit=100",
+    "items": "result.records",
+    "title": "entity_name",
+    "id": "uen",
+    "date": "registration_incorporation_date",
+    "label": "Singapore ACRA corporate entities (U)"
+   },
+   {
+    "letter": "V",
+    "url": "https://data.gov.sg/api/action/datastore_search?resource_id=d_e97e8e7fc55b85a38babf66b0fa46b73&q={term}&limit=100",
+    "items": "result.records",
+    "title": "entity_name",
+    "id": "uen",
+    "date": "registration_incorporation_date",
+    "label": "Singapore ACRA corporate entities (V)"
+   },
+   {
+    "letter": "W",
+    "url": "https://data.gov.sg/api/action/datastore_search?resource_id=d_af2042c77ffaf0db5d75561ce9ef5688&q={term}&limit=100",
+    "items": "result.records",
+    "title": "entity_name",
+    "id": "uen",
+    "date": "registration_incorporation_date",
+    "label": "Singapore ACRA corporate entities (W)"
+   },
+   {
+    "letter": "X",
+    "url": "https://data.gov.sg/api/action/datastore_search?resource_id=d_1cd970d8351b42be4a308d628a6dd9d3&q={term}&limit=100",
+    "items": "result.records",
+    "title": "entity_name",
+    "id": "uen",
+    "date": "registration_incorporation_date",
+    "label": "Singapore ACRA corporate entities (X)"
+   },
+   {
+    "letter": "Y",
+    "url": "https://data.gov.sg/api/action/datastore_search?resource_id=d_31af23fdb79119ed185c256f03cb5773&q={term}&limit=100",
+    "items": "result.records",
+    "title": "entity_name",
+    "id": "uen",
+    "date": "registration_incorporation_date",
+    "label": "Singapore ACRA corporate entities (Y)"
+   },
+   {
+    "letter": "Z",
+    "url": "https://data.gov.sg/api/action/datastore_search?resource_id=d_4e3db8955fdcda6f9944097bef3d2724&q={term}&limit=100",
+    "items": "result.records",
+    "title": "entity_name",
+    "id": "uen",
+    "date": "registration_incorporation_date",
+    "label": "Singapore ACRA corporate entities (Z)"
+   }
+  ]
+ },
+ "fda_accessdata_openfda": {
+  "title": "FDA device databases (510(k), PMA, registration and listing) via openFDA",
+  "hosts": [
+   "accessdata.fda.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://api.fda.gov/device/510k.json?search=applicant:%22{term}%22&limit=100",
+    "items": "results",
+    "title": "device_name",
+    "id": "k_number",
+    "date": "decision_date",
+    "empty_status": [
+     404
+    ],
+    "link": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID={k_number}",
+    "label": "510(k) clearances"
+   },
+   {
+    "url": "https://api.fda.gov/device/pma.json?search=applicant:%22{term}%22&limit=100",
+    "items": "results",
+    "title": "trade_name",
+    "id": "pma_number",
+    "date": "decision_date",
+    "empty_status": [
+     404
+    ],
+    "link": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpma/pma.cfm?id={pma_number}",
+    "label": "PMA approvals"
+   },
+   {
+    "url": "https://api.fda.gov/device/registrationlisting.json?search=registration.name:%22{term}%22&limit=100",
+    "items": "results",
+    "title": "registration.name",
+    "id": "registration.fei_number|registration.registration_number",
+    "empty_status": [
+     404
+    ],
+    "label": "device establishment registrations and listings"
+   }
+  ]
+ },
+ "ar_name_check": {
+  "title": "Arkansas SOS business name availability check (active entity names)",
+  "hosts": [
+   "ark.org"
+  ],
+  "requests": [
+   {
+    "method": "POST",
+    "url": "https://arkansas-business-name-search.onconcourse.com/api/name-check",
+    "body": {
+     "name": "{term}"
+    },
+    "items": "conflicts|nearMisses",
+    "title": "name",
+    "id": "id",
+    "link": "{sourceUrl}",
+    "label": "Arkansas active entity names"
+   }
+  ]
+ },
+ "sba_small_business_search": {
+  "title": "SBA Small Business Search (certifications, successor of DSBS)",
+  "hosts": [
+   "certify.sba.gov"
+  ],
+  "requests": [
+   {
+    "method": "POST",
+    "url": "https://search.certifications.sba.gov/_api/v2/search",
+    "body": {
+     "searchProfiles": {
+      "searchTerm": "{term}"
+     },
+     "location": {
+      "states": [],
+      "zipCodes": [],
+      "counties": [],
+      "districts": [],
+      "msas": []
+     },
+     "sbaCertifications": {
+      "activeCerts": [],
+      "isPreviousCert": false,
+      "operatorType": "Or"
+     },
+     "naics": {
+      "codes": [],
+      "isPrimary": false,
+      "operatorType": "Or"
+     },
+     "selfCertifications": {
+      "certifications": [],
+      "operatorType": "Or"
+     },
+     "keywords": {
+      "list": [],
+      "operatorType": "Or"
+     },
+     "lastUpdated": {
+      "date": {
+       "label": "Anytime",
+       "value": "anytime"
+      }
+     },
+     "samStatus": {
+      "isActiveSAM": false
+     },
+     "qualityAssuranceStandards": {
+      "qas": []
+     },
+     "bondingLevels": {
+      "constructionIndividual": "",
+      "constructionAggregate": "",
+      "serviceIndividual": "",
+      "serviceAggregate": ""
+     },
+     "businessSize": {
+      "relationOperator": "at-least",
+      "numberOfEmployees": ""
+     },
+     "annualRevenue": {
+      "relationOperator": "at-least",
+      "annualGrossRevenue": ""
+     },
+     "entityDetailId": ""
+    },
+    "items": "results",
+    "title": "legal_business_name",
+    "id": "uei",
+    "max_items": 300,
+    "link": "https://search.certifications.sba.gov/profile/{uei}/{cage_code}",
+    "label": "SBA small business profiles"
+   }
+  ]
+ },
+ "mp_cnmi_registrar": {
+  "title": "CNMI Registrar of Corporations business directory",
+  "hosts": [
+   "commerce.gov.mp"
+  ],
+  "requests": [
+   {
+    "method": "POST",
+    "url": "https://efs.registrar.cnmi.gov/api/apps/6ab5a00b8c3d57b3eb4c2f1a/functions/knackPortalRead",
+    "body": {
+     "op": "publicDirectory",
+     "search": "{term}",
+     "page": 1,
+     "rowsPerPage": 100,
+     "sortField": "businessName",
+     "sortDir": "asc"
+    },
+    "items": "records",
+    "title": "field_249",
+    "id": "id",
+    "link": "https://efs.registrar.cnmi.gov/directory/{id}",
+    "label": "CNMI businesses"
+   }
+  ]
+ },
+ "mt_supreme_docket": {
+  "title": "Montana Supreme Court docket search by party",
+  "hosts": [
+   "courts.mt.gov"
+  ],
+  "requests": [
+   {
+    "method": "POST",
+    "url": "https://supremecourtdocket.mt.gov/api/docket/search",
+    "body": {
+     "caseStatus": 0,
+     "partyName": "{term}",
+     "caseNumber": null,
+     "attorneyName": null,
+     "dateFrom": null,
+     "dateTo": null,
+     "page": 0,
+     "pageSize": 100,
+     "sortDirection": "asc",
+     "sortColumn": "caseNumber"
+    },
+    "items": "content",
+    "title": "caseTitle",
+    "id": "caseNumber",
+    "label": "Montana Supreme Court cases (active)"
+   },
+   {
+    "method": "POST",
+    "url": "https://supremecourtdocket.mt.gov/api/docket/search",
+    "body": {
+     "caseStatus": 1,
+     "partyName": "{term}",
+     "caseNumber": null,
+     "attorneyName": null,
+     "dateFrom": null,
+     "dateTo": null,
+     "page": 0,
+     "pageSize": 100,
+     "sortDirection": "asc",
+     "sortColumn": "caseNumber"
+    },
+    "items": "content",
+    "title": "caseTitle",
+    "id": "caseNumber",
+    "label": "Montana Supreme Court cases (closed 2006-present)"
+   },
+   {
+    "method": "POST",
+    "url": "https://supremecourtdocket.mt.gov/api/docket/search",
+    "body": {
+     "caseStatus": 2,
+     "partyName": "{term}",
+     "caseNumber": null,
+     "attorneyName": null,
+     "dateFrom": null,
+     "dateTo": null,
+     "page": 0,
+     "pageSize": 100,
+     "sortDirection": "asc",
+     "sortColumn": "caseNumber"
+    },
+    "items": "content",
+    "title": "caseTitle",
+    "id": "caseNumber",
+    "label": "Montana Supreme Court cases (closed 1979-2005)"
+   }
+  ]
+ },
+ "ny_dos_entities": {
+  "title": "New York DOS corporation and business entity database",
+  "hosts": [
+   "dos.ny.gov"
+  ],
+  "requests": [
+   {
+    "method": "POST",
+    "url": "https://apps.dos.ny.gov/PublicInquiryWeb/api/PublicInquiry/GetComplexSearchMatchingEntities",
+    "body": {
+     "searchValue": "{term}",
+     "searchByTypeIndicator": "EntityName",
+     "searchExpressionIndicator": "BeginsWith",
+     "entityStatusIndicator": "AllStatuses",
+     "entityTypeIndicator": [
+      "Corporation",
+      "LimitedLiabilityCompany",
+      "LimitedPartnership",
+      "LimitedLiabilityPartnership"
+     ],
+     "listPaginationInfo": {
+      "listStartRecord": 1,
+      "listEndRecord": 100
+     }
+    },
+    "items": "entitySearchResultList",
+    "title": "entityName",
+    "id": "dosID",
+    "date": "initialFilingDate",
+    "label": "NY business entities"
+   }
+  ]
+ },
+ "hi_hbe_search": {
+  "title": "Hawaii Business Express search (Salesforce guest Apex)",
+  "hosts": [
+   "hbe.dcca.hawaii.gov"
+  ],
+  "requests": [
+   {
+    "method": "POST",
+    "url": "https://hbe.dcca.hawaii.gov/webruntime/api/apex/execute?language=en-US&asGuest=true&htmlEncode=false",
+    "body": {
+     "namespace": "",
+     "classname": "@udd/01pcs00000EysYg",
+     "method": "getSearchResults",
+     "isContinuation": false,
+     "params": {
+      "searchInputs": {
+       "searchType": "begins",
+       "searchInputValue": "{term}",
+       "recordType": "all",
+       "status": "all",
+       "entityType": "all",
+       "searchByNumber": false,
+       "includeTnTmSm": true,
+       "includeTransactions": true,
+       "excludeAccounts": false,
+       "isOnlyTnTmSmType": false,
+       "queryLimit": 300
+      }
+     },
+     "cacheable": false
+    },
+    "items": "returnValue",
+    "title": "businessName",
+    "id": "fileNumber",
+    "date": "createdDate",
+    "label": "Hawaii business registrations"
+   }
+  ]
+ },
+ "copyright_public_records_names": {
+  "title": "U.S. Copyright Office public records by name",
+  "hosts": [
+   "publicrecords.copyright.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://api.publicrecords.copyright.gov/search_service_external/simple_search_dsl?page_number=1&query={term}&field_type=name&records_per_page=100&sort_field=relevancy&sort_order=desc",
+    "items": "data",
+    "title": "hit.title_concatenated|hit.title",
+    "id": "hit.registration_number|hit.system_control_number",
+    "label": "copyright records by name"
+   }
+  ]
+ },
+ "ct_business_master": {
+  "title": "Connecticut Business Registry - Business Master (data.ct.gov)",
+  "hosts": [
+   "service.ct.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://data.ct.gov/resource/n7gp-d28j.json?$where=upper(name)%20like%20%27%25{TERM}%25%27&$limit=200",
+    "items": "",
+    "title": "name",
+    "id": "accountnumber",
+    "date": "date_registration",
+    "label": "Connecticut businesses"
+   }
+  ]
+ },
+ "usitc_ids": {
+  "title": "USITC Investigations Database System (Section 337, AD/CVD) by participant",
+  "hosts": [
+   "usitc.gov"
+  ],
+  "requests": [
+   {
+    "method": "POST",
+    "url": "https://ids.usitc.gov/idata/api/v1/advanced-search",
+    "body": {
+     "criteria": [
+      {
+       "field": {
+        "id": 61,
+        "name": "investigation_title"
+       },
+       "lines": [
+        {
+         "value": "{term}",
+         "innerOperator": "contains"
+        }
+       ]
+      },
+      {
+       "field": {
+        "id": 53,
+        "name": "investigation_full_product"
+       },
+       "lines": [
+        {
+         "value": "{term}",
+         "innerOperator": "contains"
+        }
+       ],
+       "logicalOperator": "or"
+      },
+      {
+       "field": {
+        "id": 62,
+        "name": "countries"
+       },
+       "lines": [
+        {
+         "value": "{term}",
+         "innerOperator": "is"
+        }
+       ],
+       "logicalOperator": "or"
+      },
+      {
+       "field": {
+        "id": 1233,
+        "name": "search_participant_to_investigation_many"
+       },
+       "groups": [
+        {
+         "lines": [
+          {
+           "field": {
+            "id": 437,
+            "name": "participant_type_id"
+           },
+           "value": "{term}",
+           "innerOperator": "is"
+          }
+         ]
+        },
+        {
+         "lines": [
+          {
+           "field": {
+            "id": 435,
+            "name": "participant_list_id"
+           },
+           "value": "{term}",
+           "innerOperator": "is"
+          }
+         ],
+         "logicalOperator": "or"
+        }
+       ],
+       "logicalOperator": "or"
+      },
+      {
+       "field": {
+        "id": 1242,
+        "name": "search_hts_number_to_investigation_many"
+       },
+       "groups": [
+        {
+         "lines": [
+          {
+           "field": {
+            "id": 572,
+            "name": "hts_description_id"
+           },
+           "value": "{term}",
+           "innerOperator": "is"
+          }
+         ]
+        }
+       ],
+       "logicalOperator": "or"
+      },
+      {
+       "field": {
+        "id": 1236,
+        "name": "search_sub_investigations"
+       },
+       "groups": [
+        {
+         "lines": [
+          {
+           "field": {
+            "id": 644,
+            "name": "country"
+           },
+           "value": "{term}",
+           "innerOperator": "is"
+          }
+         ]
+        },
+        {
+         "lines": [
+          {
+           "field": {
+            "id": 429,
+            "name": "investigation_number"
+           },
+           "value": "{term}",
+           "innerOperator": "contains"
+          }
+         ]
+        }
+       ],
+       "logicalOperator": "or"
+      },
+      {
+       "field": {
+        "id": 47,
+        "name": "investigation_number"
+       },
+       "lines": [
+        {
+         "value": "{term}",
+         "innerOperator": "contains"
+        }
+       ],
+       "logicalOperator": "or"
+      },
+      {
+       "field": {
+        "id": 55,
+        "name": "investigation_phase_id"
+       },
+       "lines": [
+        {
+         "value": "{term}",
+         "innerOperator": "is"
+        }
+       ],
+       "logicalOperator": "or"
+      }
+     ],
+     "pageNumber": 1,
+     "pageSize": 100,
+     "sortColumn": "investigation_number",
+     "sortOrder": "desc",
+     "onlyWhereItMatches": []
+    },
+    "items": "cases",
+    "title": "level_1_investigations.0.investigation_title",
+    "id": "level_1_investigations.0.investigation_number",
+    "date": "level_1_investigations.0.institution_start_date",
+    "match": "api",
+    "link": "https://ids.usitc.gov/case/{id}",
+    "label": "USITC investigations"
+   }
+  ]
+ },
+ "ca_dgs_purchase_orders": {
+  "title": "California DGS purchase orders (SCPRS, data.ca.gov): supplier, department, item, price",
+  "hosts": [
+   "dgs.ca.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://data.ca.gov/api/3/action/datastore_search?resource_id=bb82edc5-9c78-44e2-8947-68ece26197c5&q={term}&limit=500",
+    "items": "result.records",
+    "title": "Supplier Name",
+    "id": "Purchase Order Number",
+    "date": "Purchase Date",
+    "label": "CA DGS purchase orders (data.ca.gov)"
+   }
+  ]
+ },
+ "cl_res_datastore": {
+  "title": "Chile Registro de Empresas y Sociedades (datos.gob.cl CKAN datastore, 2013 and 2024-2026)",
+  "hosts": [
+   "registrodeempresasysociedades.cl"
+  ],
+  "requests": [
+   {
+    "url": "https://datos.gob.cl/api/3/action/datastore_search?resource_id=472de7b5-384f-452d-9da5-2928689d8f2f&q=%7B%22Razon%20Social%22%3A%22{term}%22%7D&limit=100",
+    "items": "result.records",
+    "title": "Razon Social",
+    "id": "RUT",
+    "date": "Fecha de registro (ultima firma)",
+    "label": "Chile RES 2026"
+   },
+   {
+    "url": "https://datos.gob.cl/api/3/action/datastore_search?resource_id=71c8e355-226a-461e-809a-870c2275a178&q=%7B%22Razon%20Social%22%3A%22{term}%22%7D&limit=100",
+    "items": "result.records",
+    "title": "Razon Social",
+    "id": "RUT",
+    "date": "Fecha de registro (ultima firma)",
+    "label": "Chile RES 2025"
+   },
+   {
+    "url": "https://datos.gob.cl/api/3/action/datastore_search?resource_id=42ee8c8c-59cf-42e4-89af-ec19a87dbf8d&q=%7B%22Razon%20Social%22%3A%22{term}%22%7D&limit=100",
+    "items": "result.records",
+    "title": "Razon Social",
+    "id": "RUT",
+    "date": "Fecha de registro (ultima firma)",
+    "label": "Chile RES 2024"
+   },
+   {
+    "url": "https://datos.gob.cl/api/3/action/datastore_search?resource_id=fd2b91b0-eb8e-45f1-98d0-1f3316bb6468&q=%7B%22Razon%20Social%22%3A%22{term}%22%7D&limit=100",
+    "items": "result.records",
+    "title": "Razon Social",
+    "id": "RUT",
+    "date": "Fecha de registro (ultima firma)",
+    "label": "Chile RES 2013"
+   }
+  ],
+  "note": "q is a field query on Razon Social (plain full-text q stems words and misses names such as Macrofeed); years 2014-2023 have no datastore table (CSV download only); the site's own search needs reCAPTCHA"
+ },
+ "nasa_techport_orgs": {
+  "title": "NASA TechPort organizations (whole list; the query is ignored)",
+  "hosts": [
+   "techport.nasa.gov"
+  ],
+  "requests": [
+   {
+    "url": "https://techport.nasa.gov/api/organizations/search",
+    "items": "results",
+    "title": "organizationName",
+    "id": "organizationId",
+    "link": "https://techport.nasa.gov/api/organizations/{organizationId}",
+    "max_items": 6000,
+    "label": "TechPort organizations"
+   }
+  ],
+  "note": "gives the organizationId only; the organization's projects need a crawl of /api/projects/{id} (no GET filter by organization) or the nonce-protected POST search"
+ }
+}

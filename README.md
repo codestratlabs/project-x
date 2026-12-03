@@ -41,6 +41,8 @@ pipeline/
     locate_mentions.py          printed page and highlight link of each indirect mention
   pages.py                      printed page numbers (shared by locate.py and locate_mentions.py)
   findings_excel.py             the findings workbook
+govportal/                      government websites of the company's countries searched for the company; isolated
+                                (never imported by pipeline/), off unless switched on: see govportal/README.md
 ```
 
 ## Folders

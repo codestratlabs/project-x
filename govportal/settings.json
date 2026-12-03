@@ -1,0 +1,48 @@
+{
+ "enabled": false,
+ "connectors": {
+  "socrata": true,
+  "legistar": true,
+  "ckan": true,
+  "ods": true,
+  "rest": true,
+  "html": true,
+  "form": true,
+  "bulk": true
+ },
+ "disabled_hosts": [],
+ "include_international": true,
+ "include_eu": true,
+ "attempt_blocked": true,
+ "search_terms_max": 2,
+ "socrata": {
+  "max_datasets_per_portal": 25,
+  "catalog_pages": 20,
+  "catalog_ttl_days": 7,
+  "row_limit": 200,
+  "query_timeout": 20
+ },
+ "ckan": {
+  "max_resources_per_portal": 15
+ },
+ "http": {
+  "timeout": 30,
+  "retries": 2,
+  "workers": 16,
+  "per_host_interval": 0.5,
+  "per_host_interval_overrides": {
+   "services.nvd.nist.gov": 6.5,
+   "efts.sec.gov": 0.25,
+   "data.sec.gov": 0.25,
+   "www.sec.gov": 0.25,
+   "webapi.legistar.com": 0.3,
+   "eutils.ncbi.nlm.nih.gov": 0.4
+  },
+  "cache_ttl_days": 7
+ },
+ "user_agent": "project-x-govportal/0.1 (public-records research)",
+ "bulk": {
+  "default_max_mb": 200,
+  "default_ttl_days": 30
+ }
+}
