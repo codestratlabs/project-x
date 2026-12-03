@@ -4,6 +4,8 @@
  "health_plan": "501",
  "k401_plan": "001",
  "name": "Horizon3 AI",
+ "countries": ["US"],
+ "states": ["US/DE", "US/CA"],
  "company": {
   "cik": "0001801975",
   "match": "HORIZON3",

@@ -4,6 +4,8 @@
  "health_plan": "501",
  "k401_plan": "001",
  "name": "Kalshi",
+ "countries": ["US"],
+ "states": ["US/DE", "US/NY"],
  "company": {
   "cik": "0001806928",
   "ein": ["832967353", "863099137"],
