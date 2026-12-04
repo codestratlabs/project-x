@@ -46,7 +46,7 @@ STATUS_ORDER = ["data", "no data", "blocked", "unreachable", "needs key", "needs
                 "error", "manual", "skip", "other country"]
 SITE_COLS = ["host", "status", "records", "returned", "connector", "spec", "country", "state", "government", "owner",
              "level", "jurisdiction", "category", "requests", "http", "first_url", "note", "reason"]
-REC_COLS = ["host", "connector", "source", "match", "set_aside", "llm", "decision", "title", "id", "date", "link", "matched", "request_url"]
+REC_COLS = ["host", "connector", "source", "match", "set_aside", "llm", "review", "decision", "title", "id", "date", "link", "matched", "request_url"]
 
 
 def out_dir(co: str) -> Path:
@@ -117,14 +117,14 @@ def rows(res: dict) -> tuple[list, list]:
                 if _better(r, row):
                     row.update({"connector": conn, "source": r["source"], "match": r["match"],
                                 "set_aside": r.get("set_aside", ""), "llm": r.get("llm", ""),
-                         "decision": r.get("decision", ""), "title": r["title"],
+                         "review": r.get("review", ""), "decision": r.get("decision", ""), "title": r["title"],
                                 "id": r["id"], "date": r["date"], "link": r["link"], "matched": r["matched"],
                                 "request_url": redact(r["url"]), "raw": r["raw"]})
                 row["host"] = merged
                 continue
             recs.append({"host": ", ".join(sorted(hosts)), "connector": conn, "source": r["source"], "match": r["match"],
                          "set_aside": r.get("set_aside", ""), "llm": r.get("llm", ""),
-                         "decision": r.get("decision", ""), "title": r["title"], "id": r["id"], "date": r["date"], "link": r["link"], "matched": r["matched"],
+                         "review": r.get("review", ""), "decision": r.get("decision", ""), "title": r["title"], "id": r["id"], "date": r["date"], "link": r["link"], "matched": r["matched"],
                          "request_url": redact(r["url"]), "raw": r["raw"]})
             first[k] = recs[-1]
     sites = [{k: clean(v) for k, v in x.items()} for x in sites]

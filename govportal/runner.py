@@ -250,6 +250,8 @@ def run(co: str, only: set | None = None, use_cache: bool = True, terms: list | 
     reviewed = decisions.apply(results, co, progress)         # look-alike model check (settings.json "llm_check")
     llm = llm_check.check(results, company, settings, progress)
     llm["reviewed"] = reviewed
+    from . import llm_review                                  # unsure records: a second model review with the
+    llm["review"] = llm_review.review(results, company, settings, progress)   # company card (settings "llm_review")
     return {"company": company, "settings": settings, "results": results, "sites": {s["host"]: s for s, *_ in planned},
             "llm_check": llm,
             "requests": http.log, "seconds": round(time.time() - t0, 1), "location": location or {},

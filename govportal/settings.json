@@ -48,5 +48,9 @@
  "llm_check": {
   "enabled": true,
   "_note": "company-finder's --llm-disambiguate pass (same prompt and model as the main pipeline); model and limits default to company_finder.config.Config; costs a few cents a company; fail-open"
+ },
+ "llm_review": {
+  "enabled": true,
+  "_note": "second model review of unsure records with the company card context (automatic keep/drop); fail-open"
  }
 }

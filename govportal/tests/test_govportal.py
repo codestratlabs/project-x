@@ -554,5 +554,17 @@ check4("decision keep restores", (_k["match"], _k["set_aside"], _k["decision"]),
 check4("decision drop sets aside", (_d["match"], _d["set_aside"]), ("look-alike", "reviewed: drop - bulk data"))
 check4("decided records not sent to the model", bool(_k.get("decision")) and bool(_d.get("decision")), True)
 
+# model review: which records are unsure
+from govportal import llm_review as _lr  # noqa: E402
+_nm = ["Lungpacer Medical, Inc.", "Lungpacer", "AeroPace"]
+check4("review: 'no' but names the company", _lr.unsure({"match": "look-alike", "llm": "no", "title": "trial of the Lungpacer device"}, _nm), True)
+check4("review: 'no', name absent", _lr.unsure({"match": "look-alike", "llm": "no", "title": "1964 Congressional Record"}, _nm), False)
+check4("review: low-confidence yes", _lr.unsure({"match": "name match", "llm": "yes", "llm_conf": 60, "title": "x"}, _nm), True)
+check4("review: mention only", _lr.unsure({"match": "mentions name", "llm": "yes", "llm_conf": 95, "title": "x"}, _nm), True)
+check4("review: firm yes", _lr.unsure({"match": "name match", "llm": "yes", "llm_conf": 95, "title": "x"}, _nm), False)
+check4("review: facts and decisions never", (_lr.unsure({"match": "field match", "llm": "no", "title": "Lungpacer"}, _nm),
+                                             _lr.unsure({"match": "name match", "llm": "no", "decision": "keep", "title": "Lungpacer"}, _nm)), (False, False))
+check4("review: off", _lr.review({}, None, {"llm_review": {"enabled": False}}), {"enabled": False})
+
 print("\n".join(fails4) if fails4 else "review-fix checks passed")
 sys.exit(1 if (fails or fails2 or fails3 or fails4) else 0)

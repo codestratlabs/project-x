@@ -150,6 +150,7 @@ def check(results: dict, company, settings: dict, progress=print) -> dict:
     for o, r, m in items:
         v = (m.extras or {}).get("llm_disambiguation") or {}
         r["llm"] = v.get("status") or ("yes" if v.get("is_company") else "no")
+        r["llm_conf"], r["llm_reason"] = v.get("confidence"), (v.get("reason") or "")[:300]
         if id(m) in keep:
             if v.get("status") == "unverified":
                 unverified += 1
