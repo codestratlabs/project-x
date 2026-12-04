@@ -297,9 +297,10 @@
   "url": "https://www.cftc.gov/PressRoom/PressReleases?combine={term}&field_press_release_types_value=All&prtid=All&year=all"
  },
  "de_courtconnect": {
-  "title": "Delaware CourtConnect party search",
+  "title": "Delaware CourtConnect party search (last name or company, starts with)",
   "hosts": [
-   "courts.delaware.gov"
+   "courts.delaware.gov",
+   "courtconnect.courts.delaware.gov"
   ],
   "url": "https://courtconnect.courts.delaware.gov/cc/cconnect/ck_public_qry_cpty.cp_personcase_srch_details?backto=P&soundex_ind=&partial_ind=checked&last_name={term}&first_name=&middle_name=&begin_date=&end_date=&case_type=ALL&id_code=&PageNo=1"
  },
@@ -333,13 +334,6 @@
   ],
   "url": "https://ibbi.gov.in/public-announcement?ann=&title={term}&date=&export_excel=export_excel",
   "note": "the tab-separated export (served as .xls); the HTML page answers 500 to an Accept header that lists application/json first"
- },
- "de_courtconnect_party": {
-  "title": "Delaware CourtConnect party search (last name or company, starts with)",
-  "hosts": [
-   "courtconnect.courts.delaware.gov"
-  ],
-  "url": "https://courtconnect.courts.delaware.gov/cc/cconnect/ck_public_qry_cpty.cp_personcase_srch_details?backto=P&soundex_ind=&partial_ind=checked&last_name={term}&first_name=&middle_name=&begin_date=&end_date=&case_type=ALL&id_code=&PageNo=1"
  },
  "me_sjc_opinions": {
   "title": "Maine Supreme Judicial Court (Law Court) opinions lists",

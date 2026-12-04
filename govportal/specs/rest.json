@@ -413,7 +413,8 @@
   "hosts": [
    "api.fda.gov",
    "open.fda.gov",
-   "fda.gov"
+   "fda.gov",
+   "accessdata.fda.gov"
   ],
   "requests": [
    {
@@ -444,11 +445,11 @@
     "url": "https://api.fda.gov/device/registrationlisting.json?search=registration.name:%22{term}%22&limit=100",
     "items": "results",
     "title": "registration.name",
-    "id": "registration.fei_number",
+    "id": "registration.fei_number|registration.registration_number",
     "empty_status": [
      404
     ],
-    "label": "device establishment registrations"
+    "label": "device establishment registrations and listings"
    },
    {
     "url": "https://api.fda.gov/device/recall.json?search=recalling_firm:%22{term}%22&limit=100",
@@ -2676,80 +2677,6 @@
    }
   ]
  },
- "us_sba_small_business_search": {
-  "title": "SBA Small Business Search (certifications profiles)",
-  "hosts": [
-   "search.certifications.sba.gov"
-  ],
-  "requests": [
-   {
-    "method": "POST",
-    "url": "https://search.certifications.sba.gov/_api/v2/search",
-    "body": {
-     "searchProfiles": {
-      "searchTerm": "{term}"
-     },
-     "location": {
-      "states": [],
-      "zipCodes": [],
-      "counties": [],
-      "districts": [],
-      "msas": []
-     },
-     "sbaCertifications": {
-      "activeCerts": [],
-      "isPreviousCert": false,
-      "operatorType": "Or"
-     },
-     "naics": {
-      "codes": [],
-      "isPrimary": false,
-      "operatorType": "Or"
-     },
-     "selfCertifications": {
-      "certifications": [],
-      "operatorType": "Or"
-     },
-     "keywords": {
-      "list": [],
-      "operatorType": "Or"
-     },
-     "lastUpdated": {
-      "date": {
-       "label": "Anytime",
-       "value": "anytime"
-      }
-     },
-     "samStatus": {
-      "isActiveSAM": false
-     },
-     "qualityAssuranceStandards": {
-      "qas": []
-     },
-     "bondingLevels": {
-      "constructionIndividual": "",
-      "constructionAggregate": "",
-      "serviceIndividual": "",
-      "serviceAggregate": ""
-     },
-     "businessSize": {
-      "relationOperator": "at-least",
-      "numberOfEmployees": ""
-     },
-     "annualRevenue": {
-      "relationOperator": "at-least",
-      "annualGrossRevenue": ""
-     },
-     "entityDetailId": ""
-    },
-    "items": "results",
-    "title": "legal_business_name",
-    "id": "uei",
-    "date": "last_update_date",
-    "label": "SBA small business profiles"
-   }
-  ]
- },
  "or_active_businesses": {
   "title": "Oregon Secretary of State active businesses (data.oregon.gov)",
   "hosts": [
@@ -3124,48 +3051,6 @@
    }
   ]
  },
- "fda_accessdata_openfda": {
-  "title": "FDA device databases (510(k), PMA, registration and listing) via openFDA",
-  "hosts": [
-   "accessdata.fda.gov"
-  ],
-  "requests": [
-   {
-    "url": "https://api.fda.gov/device/510k.json?search=applicant:%22{term}%22&limit=100",
-    "items": "results",
-    "title": "device_name",
-    "id": "k_number",
-    "date": "decision_date",
-    "empty_status": [
-     404
-    ],
-    "link": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID={k_number}",
-    "label": "510(k) clearances"
-   },
-   {
-    "url": "https://api.fda.gov/device/pma.json?search=applicant:%22{term}%22&limit=100",
-    "items": "results",
-    "title": "trade_name",
-    "id": "pma_number",
-    "date": "decision_date",
-    "empty_status": [
-     404
-    ],
-    "link": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpma/pma.cfm?id={pma_number}",
-    "label": "PMA approvals"
-   },
-   {
-    "url": "https://api.fda.gov/device/registrationlisting.json?search=registration.name:%22{term}%22&limit=100",
-    "items": "results",
-    "title": "registration.name",
-    "id": "registration.fei_number|registration.registration_number",
-    "empty_status": [
-     404
-    ],
-    "label": "device establishment registrations and listings"
-   }
-  ]
- },
  "ar_name_check": {
   "title": "Arkansas SOS business name availability check (active entity names)",
   "hosts": [
@@ -3189,7 +3074,8 @@
  "sba_small_business_search": {
   "title": "SBA Small Business Search (certifications, successor of DSBS)",
   "hosts": [
-   "certify.sba.gov"
+   "certify.sba.gov",
+   "search.certifications.sba.gov"
   ],
   "requests": [
    {
@@ -3257,7 +3143,8 @@
     "id": "uei",
     "max_items": 300,
     "link": "https://search.certifications.sba.gov/profile/{uei}/{cage_code}",
-    "label": "SBA small business profiles"
+    "label": "SBA small business profiles",
+    "date": "last_update_date"
    }
   ]
  },

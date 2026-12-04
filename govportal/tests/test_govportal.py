@@ -422,5 +422,14 @@ with tempfile.TemporaryDirectory() as td:
     finally:
         _soc.CACHE = saved_cache
 
+# no two specs send the same request (the same records would be listed twice under two specs)
+_seen = {}
+for _kind in ("rest", "html", "form", "bulk"):
+    for _sid, _s in json.loads((Path(core.HERE) / "specs" / f"{_kind}.json").read_text(encoding="utf-8")).items():
+        for _u in ([r.get("url", "") + json.dumps(r.get("body") or "") for r in _s.get("requests") or []]
+                   or [_s.get("url") or _s.get("form_url") or ""] + list(_s.get("urls") or [])):
+            if _u and _u in _seen and _seen[_u] != f"{_kind}:{_sid}":
+                fails4.append(f"duplicate spec request: {_seen[_u]} and {_kind}:{_sid}: {_u[:80]}")
+            _seen.setdefault(_u, f"{_kind}:{_sid}")
 print("\n".join(fails4) if fails4 else "review-fix checks passed")
 sys.exit(1 if (fails or fails2 or fails3 or fails4) else 0)
