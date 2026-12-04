@@ -440,5 +440,61 @@ for _kind in ("rest", "html", "form", "bulk"):
             if _u and _u in _seen and _seen[_u] != f"{_kind}:{_sid}":
                 fails4.append(f"duplicate spec request: {_seen[_u]} and {_kind}:{_sid}: {_u[:80]}")
             _seen.setdefault(_u, f"{_kind}:{_sid}")
+# language-model check: verdicts set records aside; no key or an error changes nothing (offline: a fake model)
+from govportal import llm_check as _lc  # noqa: E402
+import types as _types  # noqa: E402
+_real_cf = _lc._cf
+
+
+def _fake_cf(verdict):
+    cfg, dis, llmm, loader, Mention = _real_cf()
+    fake = _types.SimpleNamespace(**{k: getattr(dis, k) for k in dir(dis) if not k.startswith("__")})
+
+    def _dis(matcher, mentions, **kw):
+        kept = []
+        for m in mentions:
+            v = verdict(m)
+            m.extras = {"llm_disambiguation": v}
+            if v.get("status") == "unverified" or v.get("is_company"):
+                kept.append(m)
+        return kept
+    fake.disambiguate_common_words = _dis
+    llmm2 = _types.SimpleNamespace(load_env_file=lambda p: None)
+    return cfg, fake, llmm2, loader, Mention
+
+
+_lp = Company("lungpacer", "Lungpacer", re.compile("lungpacer", re.I), ["Lungpacer", "AeroPace"], {}, [])
+_recs = [_rec(title="Congressional Record Vol 110 Part 3", match="full-text hit", url="https://x/search?q=%22AeroPace%22",
+              raw={"title": "Congressional Record", "dateIssued": "1964-03-01"}),
+         _rec(title="Medicare IPPS FY2026", match="full-text hit", url="https://x/?q=AeroPace",
+              raw={"excerpts": "new technology add-on payment for the AeroPace System"}),
+         _rec(title="LUNGPACER MEDICAL USA INC", match="id match", raw={"uei": "X"})]
+_out = _O("data", records=_recs)
+os.environ["OPENROUTER_API_KEY"] = "test-not-a-key"
+_lc._cf = lambda: _fake_cf(lambda m: {"is_company": "AeroPace System" in m.passage, "confidence": 90,
+                                       "reason": "aerospace typo" if "1964" in m.passage else "the device"})
+try:
+    _sum = _lc.check({"h": ("rest", "s", "", _out)}, _lp, {"llm_check": {"enabled": True}}, progress=lambda *a: None)
+finally:
+    _lc._cf = _real_cf
+    os.environ.pop("OPENROUTER_API_KEY", None)
+check4("llm: old Congressional Record set aside", (_recs[0]["match"], _recs[0]["llm"]), ("look-alike", "no"))
+check4("llm: CMS rule naming AeroPace kept", (_recs[1]["match"], _recs[1]["llm"]), ("full-text hit", "yes"))
+check4("llm: identifier match never sent", "llm" in _recs[2], False)
+check4("llm: summary", (_sum.get("checked"), _sum.get("set_aside")), (2, 1))
+check4("llm: excerpt uses the portal's text", "add-on payment" in _lc.excerpt(_recs[1]), True)
+_r2 = [_rec(title="x", match="mentions name", matched="Lungpacer device")]
+_saved_key = os.environ.pop("OPENROUTER_API_KEY", None)
+_lc._cf = lambda: _fake_cf(lambda m: {"is_company": False, "confidence": 99, "reason": "must not be called"})
+try:                                                  # no key in the environment and none loaded: nothing is sent
+    _lc.check({"h": ("rest", "s", "", _O("data", records=_r2))}, _lp, {"llm_check": {"enabled": True}},
+              progress=lambda *a: None)
+finally:
+    _lc._cf = _real_cf
+    if _saved_key is not None:
+        os.environ["OPENROUTER_API_KEY"] = _saved_key
+check4("llm: no key -> unchanged", (_r2[0]["match"], "llm" in _r2[0]), ("mentions name", False))
+check4("llm: off -> unchanged", _lc.check({}, _lp, {"llm_check": {"enabled": False}}), {"enabled": False})
+
 print("\n".join(fails4) if fails4 else "review-fix checks passed")
 sys.exit(1 if (fails or fails2 or fails3 or fails4) else 0)

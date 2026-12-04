@@ -245,6 +245,9 @@ def run(co: str, only: set | None = None, use_cache: bool = True, terms: list | 
                 progress(f"  [{done}/{len(groups)}] {conn} {key}: {o.status}"
                          + (f" ({len(o.records)} records)" if o.records else ""))
     save_timings(took)
+    from . import llm_check                                   # the main pipeline's look-alike model check (switch:
+    llm = llm_check.check(results, company, settings, progress)   # settings.json "llm_check")
     return {"company": company, "settings": settings, "results": results, "sites": {s["host"]: s for s, *_ in planned},
+            "llm_check": llm,
             "requests": http.log, "seconds": round(time.time() - t0, 1), "location": location or {},
             "countries": sorted(allowed) if allowed is not None else ["all"]}

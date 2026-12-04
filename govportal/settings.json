@@ -44,5 +44,9 @@
  "bulk": {
   "default_max_mb": 50,
   "default_ttl_days": 30
+ },
+ "llm_check": {
+  "enabled": true,
+  "_note": "company-finder's --llm-disambiguate pass (same prompt and model as the main pipeline); model and limits default to company_finder.config.Config; costs a few cents a company; fail-open"
  }
 }

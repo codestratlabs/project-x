@@ -45,7 +45,7 @@ STATUS_ORDER = ["data", "no data", "blocked", "unreachable", "needs key", "needs
                 "error", "manual", "skip", "other country"]
 SITE_COLS = ["host", "status", "records", "returned", "connector", "spec", "country", "state", "government", "owner",
              "level", "jurisdiction", "category", "requests", "http", "first_url", "note", "reason"]
-REC_COLS = ["host", "connector", "source", "match", "set_aside", "title", "id", "date", "link", "matched", "request_url"]
+REC_COLS = ["host", "connector", "source", "match", "set_aside", "llm", "title", "id", "date", "link", "matched", "request_url"]
 
 
 def out_dir(co: str) -> Path:
@@ -79,7 +79,7 @@ def rows(res: dict) -> tuple[list, list]:
                 continue
             seen.add(k)
             recs.append({"host": ", ".join(sorted(hosts)), "connector": conn, "source": r["source"], "match": r["match"],
-                         "set_aside": r.get("set_aside", ""), "title": r["title"], "id": r["id"], "date": r["date"], "link": r["link"], "matched": r["matched"],
+                         "set_aside": r.get("set_aside", ""), "llm": r.get("llm", ""), "title": r["title"], "id": r["id"], "date": r["date"], "link": r["link"], "matched": r["matched"],
                          "request_url": redact(r["url"]), "raw": r["raw"]})
             if raw:
                 first[raw] = recs[-1]
@@ -120,7 +120,8 @@ def write(res: dict) -> Path:
                "by_status": dict(Counter(s["status"] for s in sites)),
                "by_connector": {c: dict(Counter(s["status"] for s in sites if s["connector"] == c))
                                 for c in sorted({s["connector"] for s in sites})},
-               "switch": switch_state(res["settings"]), "run_id": os.environ.get("PX_GOV_RUN_ID", "")}
+               "switch": switch_state(res["settings"]), "run_id": os.environ.get("PX_GOV_RUN_ID", ""),
+               "llm_check": res.get("llm_check", {})}
     (d / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
     xlsx(d / f"{co.name.replace(' ', '_')}_gov_portals.xlsx", summary, sites, recs, res["requests"])
     return d
