@@ -93,6 +93,7 @@ def cmd_run(a) -> int:
     print(f"{res['company'].name}: {len(res['results'])} websites in {res['seconds']} s, {len(res['requests'])} requests; "
           + ", ".join(f"{k} {v}" for k, v in by.most_common()))
     print(f"-> {d}")
+    handed_off(a.company, report)
     if a.workbook:
         wb = Path(a.workbook)
         if wb.exists():
@@ -101,6 +102,26 @@ def cmd_run(a) -> int:
         else:
             print(f"WARNING: workbook not found: {wb}")
     return 0
+
+
+def handed_off(co: str, report) -> None:
+    """The pipeline stopped waiting (run_company --gov-timeout) and handed this run its workbook: add the sheets now."""
+    import json
+    import os
+    f = report.out_dir(co) / "handoff.json"
+    try:
+        h = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if h.get("run_id") != os.environ.get("PX_GOV_RUN_ID"):
+        return
+    wb = Path(h.get("workbook", ""))
+    if wb.exists():
+        n = report.add_to_workbook(wb, co)
+        print(f"added Gov portals sheets ({n} records) to {wb} (handed off by the pipeline)")
+    else:
+        print(f"WARNING: handed-off workbook not found: {wb}")
+    f.unlink(missing_ok=True)
 
 
 def cmd_add(a) -> int:

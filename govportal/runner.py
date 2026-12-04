@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 
 from .connectors import Outcome, bulk, ckan, form, html, legistar, ods, rest, socrata
-from .core import HERE, Company, Http, load_company, load_settings, set_aside_record
+from .core import HERE, Company, Http, load_company, load_settings, px, set_aside_record
 
 SITES_FILE = HERE / "sites.json"
 OVERRIDES = json.loads((HERE / "specs" / "overrides.json").read_text(encoding="utf-8"))   # host -> connector, reason
@@ -116,6 +116,43 @@ def plan_sites(settings: dict, only: set | None = None, countries: set | None = 
     return out
 
 
+DEFAULT_S = 30.0          # a search never timed yet: placed among the middling ones
+TIMINGS = "timings.json"  # in the cache folder: seconds each search took last time (shared by every company)
+
+
+def load_timings() -> dict:
+    """Seconds per search ("rest:sba_datastore", "socrata:data.ny.gov" ...) from earlier runs. Without them, the
+    rest/html/form/bulk times are read from the request logs of earlier runs (work/out/*/govportal/requests.csv)."""
+    import csv
+    from .core import CACHE, read_cache_json
+    t = read_cache_json(CACHE / TIMINGS, 365 * 86400) or {}
+    if t:
+        return t
+    for f in px.OUT.glob("*/govportal/requests.csv"):
+        try:
+            for r in csv.DictReader(open(f, encoding="utf-8")):
+                parts = (r.get("label") or "").split(" ")
+                if len(parts) >= 2 and parts[0] in ("rest", "html", "form", "bulk"):
+                    k = f"{parts[0]}:{parts[1]}"
+                    t[k] = t.get(k, 0.0) + int(r.get("ms") or 0) / 1000
+        except (OSError, ValueError):
+            continue
+    return t
+
+
+def save_timings(t: dict) -> None:
+    from .core import CACHE, write_cache_json
+    try:
+        write_cache_json(CACHE / TIMINGS, t)
+    except OSError:
+        pass
+
+
+def timed(conn: str, sid: str, site: dict, ctx) -> tuple:
+    t0 = time.time()
+    return run_task(conn, sid, site, ctx), time.time() - t0
+
+
 def run_task(conn: str, sid: str, site: dict, ctx: Ctx) -> Outcome:
     return screen(search(conn, sid, site, ctx), ctx.company)
 
@@ -193,17 +230,21 @@ def run(co: str, only: set | None = None, use_cache: bool = True, terms: list | 
     progress(f"{len(groups)} searches over {sum(len(g['hosts']) for g in groups.values())} websites "
              f"({settings['http']['workers']} at a time)")
     done = 0
+    took = load_timings()                                     # slowest searches first: they overlap the rest instead
+    order = sorted(groups.items(), key=lambda kv: -took.get(f"{kv[0][0]}:{kv[0][1]}", DEFAULT_S))   # of trailing it
     with ThreadPoolExecutor(max_workers=settings["http"]["workers"]) as ex:
-        futs = {ex.submit(run_task, conn, key, g["site"], ctx): (conn, key, g) for (conn, key), g in groups.items()}
+        futs = {ex.submit(timed, conn, key, g["site"], ctx): (conn, key, g) for (conn, key), g in order}
         for f in as_completed(futs):
             conn, key, g = futs[f]
-            o = f.result()
+            o, secs = f.result()
+            took[f"{conn}:{key}"] = round(secs, 1)
             for h in g["hosts"]:
                 results[h] = (conn, key if conn in ("rest", "html", "socrata", "form", "bulk") else "", g["why"], o)
             done += 1
             if o.status == "data" or done % 25 == 0:
                 progress(f"  [{done}/{len(groups)}] {conn} {key}: {o.status}"
                          + (f" ({len(o.records)} records)" if o.records else ""))
+    save_timings(took)
     return {"company": company, "settings": settings, "results": results, "sites": {s["host"]: s for s, *_ in planned},
             "requests": http.log, "seconds": round(time.time() - t0, 1), "location": location or {},
             "countries": sorted(allowed) if allowed is not None else ["all"]}

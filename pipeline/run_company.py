@@ -150,10 +150,12 @@ def start_govportal(a, co: str):
     print(f"== govportal {' '.join(cmd[4:])} (in the background; log {log})", flush=True)
     run_id = f"{os.getpid()}-{time.time():.0f}"
     fh = open(log, "w")
-    proc = subprocess.Popen(cmd, env=gov_env(run_id), stdout=fh, stderr=subprocess.STDOUT)
+    # its own session: once handed off (see finish_govportal) it keeps running after the pipeline's terminal closes
+    proc = subprocess.Popen(cmd, env=gov_env(run_id), stdout=fh, stderr=subprocess.STDOUT, start_new_session=True)
+    proc.handed_off = False
 
     def stop():                                         # the pipeline stopped early: do not leave govportal running
-        if proc.poll() is None:
+        if proc.poll() is None and not proc.handed_off:
             proc.terminate()
             try:
                 proc.wait(timeout=10)
@@ -166,7 +168,9 @@ def start_govportal(a, co: str):
 
 
 def finish_govportal(gov, co: str, wb: Path, timeout: int) -> None:
-    """Wait for the background govportal, then add its sheets to the workbook (the only time both touch the workbook)."""
+    """Wait for the background govportal, then add its sheets to the workbook (the only time both touch the workbook).
+    Past `timeout` nothing is thrown away: govportal is handed the workbook and keeps running; it adds its sheets
+    itself when it is done (adding them again is harmless: earlier Gov portals sheets are replaced)."""
     if gov is None:
         return
     proc, run_id, log, fh = gov
@@ -175,15 +179,17 @@ def finish_govportal(gov, co: str, wb: Path, timeout: int) -> None:
     try:
         rc = proc.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
-        proc.terminate()
-        try:
-            proc.wait(timeout=10)
+        handoff = px.OUT / co / "govportal" / "handoff.json"
+        handoff.parent.mkdir(parents=True, exist_ok=True)
+        handoff.write_text(json.dumps({"run_id": run_id, "workbook": str(wb)}), encoding="utf-8")
+        proc.handed_off = True
+        try:                                            # it may have finished just before the hand-off was written
+            rc = proc.wait(timeout=15)
         except subprocess.TimeoutExpired:
-            proc.kill()
-        fh.close()
-        print(f"WARNING: govportal still running after {timeout} s: stopped; the workbook has no Gov portals sheets "
-              f"(log {log})", flush=True)
-        return
+            fh.close()
+            print(f"govportal still running after {timeout} s: it continues in the background and adds its Gov portals "
+                  f"sheets to {wb} itself when done (log {log})", flush=True)
+            return
     fh.close()
     tail = [ln for ln in log.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()][-3:]
     summary = px.OUT / co / "govportal" / "summary.json"
