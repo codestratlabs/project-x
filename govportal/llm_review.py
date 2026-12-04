@@ -4,7 +4,7 @@ person's keep/drop review.
 Which records: the first check (llm_check, the main pipeline's look-alike pass) said "yes" with low confidence; or it
 said "no" although the record plainly names the company (the CIHR trial "of the Lungpacer(R) Breathing System"); or
 the company is only mentioned inside a longer text (a coalition letter its CEO co-signed). Identifier and
-organisation-field matches and records a person decided (decisions.py) are never reviewed.
+organisation-field matches are never reviewed.
 
 What the reviewer reads: the company card (canonical and legal names, aliases, former names, executives, directors,
 signatories, principal place of business, website, description, countries) and, for each record, its website, title,
@@ -84,7 +84,7 @@ def card_context(co: str, cfg: dict, company_row) -> str:
 
 
 def unsure(r: dict, names: list) -> bool:
-    if r["match"] in ("id match", "field match") or r.get("decision") or not r.get("llm"):
+    if r["match"] in ("id match", "field match") or not r.get("llm"):
         return False
     text = (r.get("title") or "") + " " + (r.get("matched") or "") + " " + json.dumps(r.get("raw"), default=str)[:4000]
     named = any(re.search(rf"(?<!\w){re.escape(n)}(?!\w)", text, re.I) for n in names if n)

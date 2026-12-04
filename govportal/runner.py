@@ -246,10 +246,8 @@ def run(co: str, only: set | None = None, use_cache: bool = True, terms: list | 
                 progress(f"  [{done}/{len(groups)}] {conn} {key}: {o.status}"
                          + (f" ({len(o.records)} records)" if o.records else ""))
     save_timings(took)
-    from . import decisions, llm_check                        # reviewed keep/drop first, then the main pipeline's
-    reviewed = decisions.apply(results, co, progress)         # look-alike model check (settings.json "llm_check")
-    llm = llm_check.check(results, company, settings, progress)
-    llm["reviewed"] = reviewed
+    from . import llm_check                                   # the main pipeline's look-alike model check
+    llm = llm_check.check(results, company, settings, progress)   # (settings.json "llm_check")
     from . import llm_review                                  # unsure records: a second model review with the
     llm["review"] = llm_review.review(results, company, settings, progress)   # company card (settings "llm_review")
     return {"company": company, "settings": settings, "results": results, "sites": {s["host"]: s for s, *_ in planned},

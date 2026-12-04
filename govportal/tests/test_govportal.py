@@ -537,23 +537,6 @@ check4("dedup: FR doc once, own source kept", (len([x for x in _r if "2026-03849
 check4("dedup: same comment by two terms once", len([x for x in _r if x["id"] == "CMS-1"]), 1)
 check4("dedup: different docs, same paragraph kept", len([x for x in _r if x["title"].startswith("Same paragraph")]), 2)
 
-# review decisions: a person's keep/drop overrides the rules and the model
-from govportal import decisions as _dec  # noqa: E402
-with tempfile.TemporaryDirectory() as _td:
-    _saved_folder, _dec.FOLDER = _dec.FOLDER, Path(_td)
-    (Path(_td) / "acme.json").write_text(json.dumps({"keep": [{"id": "K1"}], "drop": [{"id": "D1", "note": "bulk data"}]}))
-    _k = _rec(title="kept", rid="K1", match="mentions name"); _k["match0"] = "mentions name"
-    _k["match"], _k["set_aside"] = "look-alike", "trademark: ..."
-    _d = _rec(title="dropped", rid="D1", match="full-text hit")
-    _o = _O("data", records=[_k, _d])
-    try:
-        _dec.apply({"h": ("rest", "s", "", _o)}, "acme", progress=lambda *a: None)
-    finally:
-        _dec.FOLDER = _saved_folder
-check4("decision keep restores", (_k["match"], _k["set_aside"], _k["decision"]), ("mentions name", "", "keep"))
-check4("decision drop sets aside", (_d["match"], _d["set_aside"]), ("look-alike", "reviewed: drop - bulk data"))
-check4("decided records not sent to the model", bool(_k.get("decision")) and bool(_d.get("decision")), True)
-
 # model review: which records are unsure
 from govportal import llm_review as _lr  # noqa: E402
 _nm = ["Lungpacer Medical, Inc.", "Lungpacer", "AeroPace"]
@@ -562,8 +545,7 @@ check4("review: 'no', name absent", _lr.unsure({"match": "look-alike", "llm": "n
 check4("review: low-confidence yes", _lr.unsure({"match": "name match", "llm": "yes", "llm_conf": 60, "title": "x"}, _nm), True)
 check4("review: mention only", _lr.unsure({"match": "mentions name", "llm": "yes", "llm_conf": 95, "title": "x"}, _nm), True)
 check4("review: firm yes", _lr.unsure({"match": "name match", "llm": "yes", "llm_conf": 95, "title": "x"}, _nm), False)
-check4("review: facts and decisions never", (_lr.unsure({"match": "field match", "llm": "no", "title": "Lungpacer"}, _nm),
-                                             _lr.unsure({"match": "name match", "llm": "no", "decision": "keep", "title": "Lungpacer"}, _nm)), (False, False))
+check4("review: facts never", _lr.unsure({"match": "field match", "llm": "no", "title": "Lungpacer"}, _nm), False)
 check4("review: off", _lr.review({}, None, {"llm_review": {"enabled": False}}), {"enabled": False})
 
 print("\n".join(fails4) if fails4 else "review-fix checks passed")
