@@ -17,6 +17,7 @@ import os
 import re
 from collections import Counter
 from pathlib import Path
+from urllib.parse import urlparse
 
 from .core import px, redact, switch_state
 
@@ -45,15 +46,55 @@ STATUS_ORDER = ["data", "no data", "blocked", "unreachable", "needs key", "needs
                 "error", "manual", "skip", "other country"]
 SITE_COLS = ["host", "status", "records", "returned", "connector", "spec", "country", "state", "government", "owner",
              "level", "jurisdiction", "category", "requests", "http", "first_url", "note", "reason"]
-REC_COLS = ["host", "connector", "source", "match", "set_aside", "llm", "title", "id", "date", "link", "matched", "request_url"]
+REC_COLS = ["host", "connector", "source", "match", "set_aside", "llm", "decision", "title", "id", "date", "link", "matched", "request_url"]
 
 
 def out_dir(co: str) -> Path:
     return px.OUT / co / "govportal"
 
 
+SEARCH_ONLY = re.compile(r"highlight|excerpt|snippet|^_?score$|matched_?terms", re.I)
+
+
+def _strip(v):
+    """A record without the fields that only describe the search (highlights, excerpts, scores)."""
+    if isinstance(v, dict):
+        return {k: _strip(x) for k, x in v.items() if not SEARCH_ONLY.search(str(k))}
+    if isinstance(v, list):
+        return [_strip(x) for x in v]
+    return v
+
+
+def doc_key(r: dict) -> str:
+    """What makes two records the SAME document or item (not merely the same text): a Federal Register document
+    number (the Federal Register API's own, or GovInfo's granule of the FR collection); else the record itself without
+    its search-only fields (the same comment found by two search terms); else, for a text found on a page, the entry
+    around the name on that site page (the same device on two search pages). Different documents that share a
+    paragraph keep different keys."""
+    raw = r.get("raw")
+    if isinstance(raw, dict):
+        num = raw.get("document_number") or (raw.get("granuleId") if raw.get("collectionCode") == "FR" else None)
+        if num:
+            return f"frdoc:{num}"
+        return "raw:" + json.dumps(_strip(raw), sort_keys=True, default=str)[:3000]
+    if raw is not None:
+        return "raw:" + json.dumps(raw, sort_keys=True, default=str)[:3000]
+    t, m = r.get("title") or "", (r.get("matched") or "").strip()
+    p = t.lower().find(m.lower()) if m else -1
+    core = t[max(0, p - 60): p + len(m) + 40] if p >= 0 else t   # the entry itself (a device number, a name line)
+    u = urlparse(r.get("url") or "")
+    return f"page:{u.netloc}{u.path}|" + re.sub(r"\s+", " ", core).strip().lower()
+
+
+def _better(new: dict, old: dict) -> bool:
+    """Of two copies of one document, the one from the document's own source (Federal Register API over GovInfo's
+    whole-issue package)."""
+    nr, orr = new.get("raw") or {}, old.get("raw") or {}
+    return isinstance(nr, dict) and isinstance(orr, dict) and bool(nr.get("document_number")) and not orr.get("document_number")
+
+
 def rows(res: dict) -> tuple[list, list]:
-    sites, recs, seen = [], [], set()
+    sites, recs = [], []
     by_outcome = {}
     for host, (conn, spec, why, o) in res["results"].items():
         s = res["sites"].get(host, {})
@@ -66,23 +107,26 @@ def rows(res: dict) -> tuple[list, list]:
                       "http": " ".join(f"{k}x{v}" for k, v in sorted(http.items())), "first_url": redact(o.first_url),
                       "note": o.note, "reason": why})
         by_outcome.setdefault(id(o), (o, conn, []))[2].append(host)
-    first = {}                                                      # raw record -> its row
-    for o, conn, hosts in by_outcome.values():                      # a shared API's records are listed once; the same
-        for r in o.records:                                         # record found twice (by name and by UEI) once;
-            raw = json.dumps(r["raw"], sort_keys=True, default=str)[:3000] if r["raw"] else ""   # and the same record
-            if raw and raw in first:                                # reached through two websites (a state's open-data
-                row = first[raw]                                    # portal and its SOS spec on the same data set)
-                row["host"] = ", ".join(sorted(set(row["host"].split(", ")) | set(hosts)))   # once, naming both
+    first = {}                                                      # document -> its row
+    for o, conn, hosts in by_outcome.values():                      # one row per document: a shared API's records,
+        for r in o.records:                                         # one found by both search terms, by name and by
+            k = doc_key(r)                                          # UEI, or through two websites (a state's open-data
+            if k in first:                                          # portal and its SOS spec) are listed once,
+                row = first[k]                                      # naming every website
+                merged = ", ".join(sorted(set(row["host"].split(", ")) | set(hosts)))
+                if _better(r, row):
+                    row.update({"connector": conn, "source": r["source"], "match": r["match"],
+                                "set_aside": r.get("set_aside", ""), "llm": r.get("llm", ""),
+                         "decision": r.get("decision", ""), "title": r["title"],
+                                "id": r["id"], "date": r["date"], "link": r["link"], "matched": r["matched"],
+                                "request_url": redact(r["url"]), "raw": r["raw"]})
+                row["host"] = merged
                 continue
-            k = (tuple(hosts), raw or r["title"] + r["url"])
-            if k in seen:
-                continue
-            seen.add(k)
             recs.append({"host": ", ".join(sorted(hosts)), "connector": conn, "source": r["source"], "match": r["match"],
-                         "set_aside": r.get("set_aside", ""), "llm": r.get("llm", ""), "title": r["title"], "id": r["id"], "date": r["date"], "link": r["link"], "matched": r["matched"],
+                         "set_aside": r.get("set_aside", ""), "llm": r.get("llm", ""),
+                         "decision": r.get("decision", ""), "title": r["title"], "id": r["id"], "date": r["date"], "link": r["link"], "matched": r["matched"],
                          "request_url": redact(r["url"]), "raw": r["raw"]})
-            if raw:
-                first[raw] = recs[-1]
+            first[k] = recs[-1]
     sites = [{k: clean(v) for k, v in x.items()} for x in sites]
     recs = [{k: (clean(v) if k != "raw" else v) for k, v in x.items()} for x in recs]
     sites.sort(key=lambda x: (STATUS_ORDER.index(x["status"]) if x["status"] in STATUS_ORDER else 99, -x["records"], x["host"]))

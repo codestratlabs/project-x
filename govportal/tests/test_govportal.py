@@ -496,5 +496,63 @@ finally:
 check4("llm: no key -> unchanged", (_r2[0]["match"], "llm" in _r2[0]), ("mentions name", False))
 check4("llm: off -> unchanged", _lc.check({}, _lp, {"llm_check": {"enabled": False}}), {"enabled": False})
 
+# page junk: the page's own search echo and filter lists are not mentions; real result entries are
+_ctl = ("<title>AccessGUDID - zqtoken</title><p>Help SEARCH RESULTS FOR: zqtoken (0 results) Export</p>")
+_pg = ("<title>AccessGUDID - Lungpacer</title><p>Help SEARCH RESULTS FOR: Lungpacer (7 results) Export</p>"
+       "<p>Company Name Lungpacer Medical USA Inc. (7) Brand Name AeroPace Sensor (1)</p>"
+       "<p>AeroPace Console - 00810073210127 No Description Company Name: Lungpacer Medical USA Inc. Version 000-0055</p>"
+       "<p>AeroPace Cable - 00810073210028 No Description Company Name: Lungpacer Medical USA Inc. Version 000-0043</p>")
+html.SPECS["t_gudid"] = {"title": "t", "hosts": [], "url": "https://g.test/devices/search?query={term}"}
+_orig_tok = core.control_token
+html.control_token = lambda: "zqtoken"
+try:
+    _o = html.run_spec("t_gudid", Ctx(FakeHttp({"query=zqtoken": (200, _ctl), "query=Lungpacer": (200, _pg)}),
+                                      Company("lungpacer", "Lungpacer", re.compile("lungpacer", re.I), ["Lungpacer"], {}, [])))
+finally:
+    html.control_token = _orig_tok
+    del html.SPECS["t_gudid"]
+check4("page junk: only the 2 device entries", len(_o.records), 2)
+check4("page junk: no echo/facet text", any("SEARCH RESULTS" in r["title"][150:175] or "(7)" in r["title"][160:175]
+                                             for r in _o.records), False)
+
+# one row per document; different documents with the same paragraph stay separate
+_fr = _rec(title="Patent term notice", rid="2026-03849", link="https://www.federalregister.gov/d/2026-03849",
+           raw={"document_number": "2026-03849", "excerpts": "AeroPace ...", "title": "Determination ..."})
+_fr2 = _rec(title="Patent term notice", rid="2026-03849", raw={"document_number": "2026-03849", "excerpts": "Lungpacer ..."})
+_gi = _rec(title="Federal Register Vol 91", rid="FR-2026-02-26", raw={"granuleId": "2026-03849", "collectionCode": "FR"})
+_c1 = _rec(title="Comment", rid="CMS-1", raw={"id": "CMS-1", "attributes": {"title": "x", "highlightedContent": "AeroPace"}})
+_c2 = _rec(title="Comment", rid="CMS-1", raw={"id": "CMS-1", "attributes": {"title": "x", "highlightedContent": "Lungpacer"}})
+_p1 = _rec(title="Same paragraph naming Lungpacer Medical", raw={"doc": "A"})
+_p2 = _rec(title="Same paragraph naming Lungpacer Medical", raw={"doc": "B"})
+_res = {"results": {"govinfo.gov": ("rest", "gi", "", _O("data", records=[_gi])),
+                    "federalregister.gov": ("rest", "fr", "", _O("data", records=[_fr, _fr2])),
+                    "regulations.gov": ("rest", "rg", "", _O("data", records=[_c1, _c2])),
+                    "a.gov": ("rest", "a", "", _O("data", records=[_p1])),
+                    "b.gov": ("rest", "b", "", _O("data", records=[_p2]))}, "sites": {}}
+_s, _r = _report.rows(_res)
+_byid = {x["id"]: x for x in _r}
+check4("dedup: FR doc once, own source kept", (len([x for x in _r if "2026-03849" in (x["id"] + str(x["raw"]))]),
+                                               _byid.get("2026-03849", {}).get("host")),
+       (1, "federalregister.gov, govinfo.gov"))
+check4("dedup: same comment by two terms once", len([x for x in _r if x["id"] == "CMS-1"]), 1)
+check4("dedup: different docs, same paragraph kept", len([x for x in _r if x["title"].startswith("Same paragraph")]), 2)
+
+# review decisions: a person's keep/drop overrides the rules and the model
+from govportal import decisions as _dec  # noqa: E402
+with tempfile.TemporaryDirectory() as _td:
+    _saved_folder, _dec.FOLDER = _dec.FOLDER, Path(_td)
+    (Path(_td) / "acme.json").write_text(json.dumps({"keep": [{"id": "K1"}], "drop": [{"id": "D1", "note": "bulk data"}]}))
+    _k = _rec(title="kept", rid="K1", match="mentions name"); _k["match0"] = "mentions name"
+    _k["match"], _k["set_aside"] = "look-alike", "trademark: ..."
+    _d = _rec(title="dropped", rid="D1", match="full-text hit")
+    _o = _O("data", records=[_k, _d])
+    try:
+        _dec.apply({"h": ("rest", "s", "", _o)}, "acme", progress=lambda *a: None)
+    finally:
+        _dec.FOLDER = _saved_folder
+check4("decision keep restores", (_k["match"], _k["set_aside"], _k["decision"]), ("mentions name", "", "keep"))
+check4("decision drop sets aside", (_d["match"], _d["set_aside"]), ("look-alike", "reviewed: drop - bulk data"))
+check4("decided records not sent to the model", bool(_k.get("decision")) and bool(_d.get("decision")), True)
+
 print("\n".join(fails4) if fails4 else "review-fix checks passed")
 sys.exit(1 if (fails or fails2 or fails3 or fails4) else 0)

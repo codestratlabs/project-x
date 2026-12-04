@@ -27,6 +27,36 @@ def page_text(html: str) -> str:
     return re.sub(r"\s+", " ", t)
 
 
+ECHO_WIDTH = 30
+
+
+def echo_contexts(control_text: str, tok: str) -> set:
+    """Where the page repeats any query: the text just before each occurrence of the control word (the page title,
+    "SEARCH RESULTS FOR:", the search box summary ...), digits taken out (result counts change)."""
+    rx = re.compile(re.escape(tok), re.I)
+    return {_window(control_text, m.start(), rx) for m in rx.finditer(control_text)} - {""}
+
+
+def _window(text: str, start: int, rx) -> str:
+    """The text just before a position, the query itself (or the company's name) written as <q> so that an earlier
+    repeat of the query inside the window does not make two echoes look different; digits out."""
+    seg = rx.sub("<q>", text[max(0, start - 3 * ECHO_WIDTH): start])
+    return re.sub(r"\s+", " ", re.sub(r"\d", "", seg)).strip().lower()[-ECHO_WIDTH:]
+
+
+FACET = re.compile(r"^[\w .,&'’-]{0,40}?\s*\((?!(?:19|20)\d\d\))\d{1,4}\)")
+
+
+def page_junk(text: str, m, echoes: set, rx=None) -> str:
+    """'echo' when the mention is the page repeating the query, 'facet' when it is a filter-list entry with a count
+    ("Lungpacer Medical USA Inc. (7)"), '' for a real mention. rx: the company's name pattern."""
+    if _window(text, m.start(), rx or re.compile(re.escape(m.group(0)), re.I)) in echoes:
+        return "echo"
+    if FACET.match(text[m.end(): m.end() + 48]):
+        return "facet"
+    return ""
+
+
 def list_urls(spec: dict, term: str = "") -> list:
     """List pages: "url", "urls", or "paged": {"url": "...{page}...", "from": 0, "to": 38, "pad": 2}.
     {letter}: the first letter of the search term (indexes by initial, e.g. the USPTO weekly patentee index)."""
@@ -95,7 +125,9 @@ def search_one(tpl: str, spec: dict, spec_id: str, http, co, out: Outcome) -> No
     if not cr.ok:                      # without the control page an echo of the query cannot be told from results
         out.note = (out.note + "; " if out.note else "") + f"control search failed (HTTP {cr.status}): not read"
         return 
-    echo = len(re.findall(re.escape(tok), page_text(cr.text), re.I))
+    ctext = page_text(cr.text)
+    echo = len(re.findall(re.escape(tok), ctext, re.I))
+    echoes = echo_contexts(ctext, tok)
     for term in co.terms:
         url = tpl.replace("{term}", q(term))
         r = http.request("GET", url, label=f"html {spec_id}")
@@ -107,8 +139,9 @@ def search_one(tpl: str, spec: dict, spec_id: str, http, co, out: Outcome) -> No
         text = page_text(r.text)
         hits = list(co.regex.finditer(text))
         out.returned += len(hits)
-        if len(hits) > echo:
-            for m in hits[:50]:
+        real = [m for m in hits if not page_junk(text, m, echoes, co.regex)]   # the page's own echo and filter lists out
+        if len(hits) > echo and real:
+            for m in real[:50]:
                 a, b = max(0, m.start() - 160), min(len(text), m.end() + 160)
                 out.records.append(record(title=text[a:b].strip(), match="page mention", matched=m.group(0),
                                           source=spec.get("title", spec_id), url=url, link=url))

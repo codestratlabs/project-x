@@ -19,7 +19,7 @@ import csv
 import re
 import sys
 from types import SimpleNamespace
-from urllib.parse import unquote
+from urllib.parse import unquote, urlparse
 
 from .core import px, walk_strings
 
@@ -58,8 +58,10 @@ def _cfg(co: str) -> dict:
     return json.loads(px.config_path(co).read_text(encoding="utf-8"))
 
 
-def excerpt(rec: dict) -> str:
-    """What the model reads: the matched text when there is one, else the portal's own text for the record."""
+def excerpt(rec: dict, names: list | None = None) -> str:
+    """What the model reads: the matched text when there is one, else the portal's own text for the record. Only the
+    portal's text, the website and the date: never govportal's own label for the source (a label such as "documents
+    naming the company" would answer the question for the model)."""
     parts = []
     if (rec.get("matched") or "").strip():
         parts.append(rec["matched"])
@@ -75,18 +77,22 @@ def excerpt(rec: dict) -> str:
             t = re.sub(r"<[^>]+>", "", t)
             if t and t not in " ".join(parts):
                 parts.append(f"{k}: {t}")
-    if rec.get("source"):
-        parts.append(f"(Source: {rec['source']}; date {rec.get('date') or 'n/a'})")
+    u = urlparse(rec.get("url") or "")
+    host = (rec.get("host") or "").split(", ")[0] or u.netloc
+    found = re.sub(r"(?i)(api_?key|key|token|guid)=[^&]*", r"\1=***", unquote(u.query))[:200]   # the search itself:
+    parts.append(f"(Website: {host or 'n/a'}; date {rec.get('date') or 'n/a'}"                 # e.g. a PubMed
+                 + (f"; found by the website's search: {found}" if found else "") + ")")       # affiliation search
     return re.sub(r"\s+", " ", " | ".join(parts)).strip()[:MAX_CHARS * 2]
 
 
-def term_of(rec: dict, terms: list) -> str:
-    """The search term behind a full-text hit (from its request URL), else the matched text."""
+def term_of(rec: dict, terms: list, text: str = "") -> str:
+    """The search term behind a hit: in its request URL, else in the text the model reads, else every term."""
     url = unquote(rec.get("url") or "").lower()
-    for t in terms:
-        if t.lower() in url:
-            return t
-    return (rec.get("matched") or (terms[0] if terms else ""))[:80]
+    for hay in (url, text.lower()):
+        for t in terms:
+            if t.lower() in hay:
+                return t
+    return (rec.get("matched") or " / ".join(terms))[:80]
 
 
 def check(results: dict, company, settings: dict, progress=print) -> dict:
@@ -113,12 +119,12 @@ def check(results: dict, company, settings: dict, progress=print) -> dict:
             continue
         seen.add(id(o))
         for r in o.records:
-            if r["match"] in ("id match", "look-alike"):
+            if r["match"] in ("id match", "look-alike") or r.get("decision"):   # reviewed by a person: not asked
                 continue
-            text = excerpt(r)
+            text = excerpt(r, [comp.canonical_name, *comp.aliases, *company.terms])
             if not text:
                 continue
-            m = Mention(company_id=comp.id, canonical_name=comp.canonical_name, matched_text=term_of(r, company.terms),
+            m = Mention(company_id=comp.id, canonical_name=comp.canonical_name, matched_text=term_of(r, company.terms, text),
                         match_type="exact", score=1.0, char_start=0, char_end=0, context=text, passage=text)
             items.append((o, r, m))
     if not items:
@@ -149,6 +155,7 @@ def check(results: dict, company, settings: dict, progress=print) -> dict:
                 unverified += 1
                 r["llm"] = "unverified"
             continue
+        r.setdefault("match0", r["match"])
         r["match"], r["set_aside"] = "look-alike", f"language model (as in the main pipeline): {v.get('reason', '')}"[:400]
         dropped += 1
     for o in {id(o): o for o, _, _ in items}.values():   # a website left with only look-alikes has no data

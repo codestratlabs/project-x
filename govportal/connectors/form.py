@@ -19,7 +19,7 @@ from html.parser import HTMLParser
 from urllib.parse import urlencode, urljoin
 
 from . import Outcome, finish, record
-from .html import page_text
+from .html import echo_contexts, page_junk, page_text
 from ..core import HERE, control_token
 
 SPECS = json.loads((HERE / "specs" / "form.json").read_text(encoding="utf-8"))
@@ -111,7 +111,9 @@ def run_spec(spec_id: str, ctx) -> Outcome:
     if not cr.ok:                      # without the control page an echo of the query cannot be told from results
         out.note = (out.note + "; " if out.note else "") + f"control search failed (HTTP {cr.status}): not read"
         return finish(out)
-    echo = len(re.findall(re.escape(tok), page_text(cr.text), re.I))
+    ctext = page_text(cr.text)
+    echo = len(re.findall(re.escape(tok), ctext, re.I))
+    echoes = echo_contexts(ctext, tok)
     for term in co.terms:
         r, err = submit(spec, term, http, f"form {spec_id}")
         out.requests += 2
@@ -121,8 +123,9 @@ def run_spec(spec_id: str, ctx) -> Outcome:
         text = page_text(r.text)
         hits = list(co.regex.finditer(text))
         out.returned += len(hits)
-        if len(hits) > echo:
-            for m in hits[:50]:
+        real = [m for m in hits if not page_junk(text, m, echoes, co.regex)]   # the page's own echo and filter lists out
+        if len(hits) > echo and real:
+            for m in real[:50]:
                 a, b = max(0, m.start() - 160), min(len(text), m.end() + 160)
                 out.records.append(record(title=text[a:b].strip(), match="page mention", matched=m.group(0),
                                           source=spec.get("title", spec_id), url=spec["form_url"], link=spec["form_url"]))

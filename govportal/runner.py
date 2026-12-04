@@ -166,6 +166,7 @@ def screen(o: Outcome, co) -> Outcome:
             continue
         why = set_aside_record(r, co)
         if why:
+            r["match0"] = r["match"]
             r["match"], r["set_aside"] = "look-alike", why
             n += 1
     if n:
@@ -245,8 +246,10 @@ def run(co: str, only: set | None = None, use_cache: bool = True, terms: list | 
                 progress(f"  [{done}/{len(groups)}] {conn} {key}: {o.status}"
                          + (f" ({len(o.records)} records)" if o.records else ""))
     save_timings(took)
-    from . import llm_check                                   # the main pipeline's look-alike model check (switch:
-    llm = llm_check.check(results, company, settings, progress)   # settings.json "llm_check")
+    from . import decisions, llm_check                        # reviewed keep/drop first, then the main pipeline's
+    reviewed = decisions.apply(results, co, progress)         # look-alike model check (settings.json "llm_check")
+    llm = llm_check.check(results, company, settings, progress)
+    llm["reviewed"] = reviewed
     return {"company": company, "settings": settings, "results": results, "sites": {s["host"]: s for s, *_ in planned},
             "llm_check": llm,
             "requests": http.log, "seconds": round(time.time() - t0, 1), "location": location or {},
