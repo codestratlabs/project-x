@@ -92,7 +92,7 @@ def term_of(rec: dict, terms: list, text: str = "") -> str:
         for t in terms:
             if t.lower() in hay:
                 return t
-    return (rec.get("matched") or " / ".join(terms))[:80]
+    return (rec.get("matched") or "(the search term is not shown anywhere in this record)")[:80]
 
 
 def check(results: dict, company, settings: dict, progress=print) -> dict:
