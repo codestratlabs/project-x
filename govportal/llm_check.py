@@ -119,8 +119,8 @@ def check(results: dict, company, settings: dict, progress=print) -> dict:
             continue
         seen.add(id(o))
         for r in o.records:
-            if r["match"] in ("id match", "look-alike") or r.get("decision"):   # reviewed by a person: not asked
-                continue
+            if r["match"] in ("id match", "field match", "look-alike") or r.get("decision"):   # facts and reviewed
+                continue                                                                    # records: not asked
             text = excerpt(r, [comp.canonical_name, *comp.aliases, *company.terms])
             if not text:
                 continue

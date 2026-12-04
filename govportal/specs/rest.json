@@ -552,7 +552,8 @@
     "id": "uid",
     "date": "pubdate",
     "link": "https://pubmed.ncbi.nlm.nih.gov/{uid}/",
-    "label": "papers with an author affiliated with the company"
+    "label": "papers with an author affiliated with the company",
+    "field_search": true
    }
   ]
  },

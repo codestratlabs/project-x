@@ -10,6 +10,8 @@
   match         fields (default): a record is kept when one of its texts matches name_regex or an identifier;
                 api: the API searched full text the record does not carry, every returned record is a hit
   empty_status  statuses that mean "no match" (openFDA answers 404 for none)
+  field_search  true when the API searched an organisation field for the name (PubMed's author affiliation [ad]):
+                its hits are "field match" (a fact, like an identifier), not sent to the language model
   chain         {"ids": path, "url": template with {ids}, "items": path, "skip_keys": [...]}: a second request
                 (PubMed esearch -> esummary, EPA ECHO query -> facilities)
   provides      {"uei": "path"}: identity stage, values of matched records added to the company's identifiers
@@ -245,6 +247,8 @@ def keep(rq: dict, items: list, url: str, co, out: Outcome, spec: dict) -> None:
         how, txt = judge(it, co, trust_api=trust)
         if not how:
             continue
+        if how == "full-text hit" and rq.get("field_search"):
+            how = "field match"
         link = efts_link(it) if rq.get("link_fn") == "efts" else fill_link(rq.get("link", ""), it)
         rec = record(title=first(it, rq.get("title", "")) or txt, rid=first(it, rq.get("id", "")),
                      date=first(it, rq.get("date", "")), link=link,
