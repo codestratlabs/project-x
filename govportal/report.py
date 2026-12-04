@@ -7,7 +7,8 @@
   identity.json     the identifiers used (CIK, EIN, UEI, LEI) and the search terms
   summary.json      counts by status and connector type, run time, switch state
   <Name>_gov_portals.xlsx   Summary, Websites, Records, Requests
-add_to_workbook() puts two sheets in the findings workbook: "Gov portals" (websites with data) and "Gov portal records".
+add_to_workbook() puts two sheets in the findings workbook: "Gov portals" (websites with data) and "Gov portal records"
+(real records only; records set aside as look-alikes stay, with their reasons, in records.csv and the own workbook).
 """
 from __future__ import annotations
 
@@ -232,9 +233,10 @@ def add_to_workbook(workbook: Path, co: str) -> int:
         if name in wb.sheetnames:
             del wb[name]
     with_data = [s for s in sites if s["status"] == "data"]
-    _sheet(wb.create_sheet("Gov portals"), SITE_COLS, with_data, W)
-    _sheet(wb.create_sheet("Gov portal records"), REC_COLS, recs, W)
+    real = [r for r in recs if r.get("match") != "look-alike"]     # the client workbook shows only real records;
+    _sheet(wb.create_sheet("Gov portals"), SITE_COLS, with_data, W)   # every set-aside row, with its reason, stays in
+    _sheet(wb.create_sheet("Gov portal records"), REC_COLS, real, W)  # records.csv / <Name>_gov_portals.xlsx
     tmp = Path(workbook).with_name(f".{Path(workbook).name}.{os.getpid()}.tmp")
     wb.save(tmp)                             # the findings workbook is replaced whole: never left half written
     os.replace(tmp, workbook)
-    return len(recs)
+    return len(real)

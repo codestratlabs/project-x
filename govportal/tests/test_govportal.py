@@ -548,5 +548,23 @@ check4("review: firm yes", _lr.unsure({"match": "name match", "llm": "yes", "llm
 check4("review: facts never", _lr.unsure({"match": "field match", "llm": "no", "title": "Lungpacer"}, _nm), False)
 check4("review: off", _lr.review({}, None, {"llm_review": {"enabled": False}}), {"enabled": False})
 
+# the client workbook gets only real records; set-aside rows stay in govportal's own files
+with tempfile.TemporaryDirectory() as _td:
+    _saved_out, _report.out_dir = _report.out_dir, (lambda co: Path(_td))
+    try:
+        import csv as _csv
+        with open(Path(_td) / "websites.csv", "w", newline="") as _f:
+            _w = _csv.DictWriter(_f, _report.SITE_COLS); _w.writeheader(); _w.writerow({c: "data" if c == "status" else "x" for c in _report.SITE_COLS})
+        with open(Path(_td) / "records.csv", "w", newline="") as _f:
+            _w = _csv.DictWriter(_f, _report.REC_COLS); _w.writeheader()
+            _w.writerow({c: ("name match" if c == "match" else "real") for c in _report.REC_COLS})
+            _w.writerow({c: ("look-alike" if c == "match" else "junk") for c in _report.REC_COLS})
+        _wbp = Path(_td) / "f.xlsx"; _ox.Workbook().save(_wbp)
+        _n = _report.add_to_workbook(_wbp, "x")
+        _rows = list(_ox.load_workbook(_wbp)["Gov portal records"].iter_rows(values_only=True))
+    finally:
+        _report.out_dir = _saved_out
+check4("workbook: only real records", (_n, len(_rows) - 1), (1, 1))
+
 print("\n".join(fails4) if fails4 else "review-fix checks passed")
 sys.exit(1 if (fails or fails2 or fails3 or fails4) else 0)
