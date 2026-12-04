@@ -233,6 +233,28 @@ def xlsx(path: Path, summary: dict, sites: list, recs: list, reqs: list) -> None
     wb.save(path)
 
 
+# Gov sheets in the findings workbook, in the layout of its other sheets: (key, header, width) as findings_excel.py
+GOV_SITE_SHEET = [("#", "#", 5), ("host", "Website", 30), ("records", "Records", 8), ("country", "Country", 8),
+                  ("state", "State", 7), ("owner", "Owner", 30), ("category", "Data category", 26),
+                  ("connector", "How it was searched", 12), ("spec", "Search", 22), ("note", "Note", 50),
+                  ("link", "Search (opens it)", 10)]
+GOV_REC_SHEET = [("#", "#", 5), ("host", "Website", 28), ("source", "Source", 30),
+                 ("title", "Record (as the website shows it)", 50), ("id", "Id", 18), ("date", "Date", 11),
+                 ("match", "How it was found", 14), ("matched", "Text naming the company", 50),
+                 ("llm", "Model check", 9), ("review", "Model review (unsure records)", 40),
+                 ("link", "Source (opens the record)", 10)]
+
+
+def _main_sheet():
+    """findings_excel.sheet (the main pipeline's writer, loaded through mainlib without running the script), or None."""
+    try:
+        from . import mainlib
+        f = getattr(mainlib.load("findings_excel"), "sheet", None)
+        return f if callable(f) else None
+    except Exception:                    # noqa: BLE001  isolation: fall back to govportal's own writer
+        return None
+
+
 def add_to_workbook(workbook: Path, co: str) -> int:
     """Gov portal sheets in the findings workbook, from the last run's files (earlier Gov portal sheets replaced)."""
     import openpyxl
@@ -244,9 +266,15 @@ def add_to_workbook(workbook: Path, co: str) -> int:
         if name in wb.sheetnames:
             del wb[name]
     with_data = [s for s in sites if s["status"] == "data"]
-    real = [r for r in recs if r.get("match") != "look-alike"]     # the client workbook shows only real records;
-    _sheet(wb.create_sheet("Gov portals"), SITE_COLS, with_data, W)   # every set-aside row, with its reason, stays in
-    _sheet(wb.create_sheet("Gov portal records"), REC_COLS, real, W)  # records.csv / <Name>_gov_portals.xlsx
+    real = [r for r in recs if r.get("match") != "look-alike"]
+    main_sheet = _main_sheet()
+    if main_sheet:                       # the findings workbook's own sheet writer: same header, fonts, "#", "open" links
+        main_sheet(wb, "Gov portals", GOV_SITE_SHEET, [{**x, "link": x.get("first_url", "")} for x in with_data])
+        main_sheet(wb, "Gov portal records", GOV_REC_SHEET,
+                   [{**x, "link": x.get("link") or x.get("request_url", "")} for x in real])
+    else:                                # fallback (the pipeline's writer not available): govportal's own sheets
+        _sheet(wb.create_sheet("Gov portals"), SITE_COLS, with_data, W)
+        _sheet(wb.create_sheet("Gov portal records"), REC_COLS, real, W)
     tmp = Path(workbook).with_name(f".{Path(workbook).name}.{os.getpid()}.tmp")
     wb.save(tmp)                             # the findings workbook is replaced whole: never left half written
     os.replace(tmp, workbook)
