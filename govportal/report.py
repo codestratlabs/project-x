@@ -66,15 +66,23 @@ def rows(res: dict) -> tuple[list, list]:
                       "http": " ".join(f"{k}x{v}" for k, v in sorted(http.items())), "first_url": redact(o.first_url),
                       "note": o.note, "reason": why})
         by_outcome.setdefault(id(o), (o, conn, []))[2].append(host)
+    first = {}                                                      # raw record -> its row
     for o, conn, hosts in by_outcome.values():                      # a shared API's records are listed once; the same
-        for r in o.records:                                         # record found twice (by name and by UEI) once
-            k = (tuple(hosts), json.dumps(r["raw"], sort_keys=True, default=str)[:3000] if r["raw"] else r["title"] + r["url"])
+        for r in o.records:                                         # record found twice (by name and by UEI) once;
+            raw = json.dumps(r["raw"], sort_keys=True, default=str)[:3000] if r["raw"] else ""   # and the same record
+            if raw and raw in first:                                # reached through two websites (a state's open-data
+                row = first[raw]                                    # portal and its SOS spec on the same data set)
+                row["host"] = ", ".join(sorted(set(row["host"].split(", ")) | set(hosts)))   # once, naming both
+                continue
+            k = (tuple(hosts), raw or r["title"] + r["url"])
             if k in seen:
                 continue
             seen.add(k)
             recs.append({"host": ", ".join(sorted(hosts)), "connector": conn, "source": r["source"], "match": r["match"],
                          "set_aside": r.get("set_aside", ""), "title": r["title"], "id": r["id"], "date": r["date"], "link": r["link"], "matched": r["matched"],
                          "request_url": redact(r["url"]), "raw": r["raw"]})
+            if raw:
+                first[raw] = recs[-1]
     sites = [{k: clean(v) for k, v in x.items()} for x in sites]
     recs = [{k: (clean(v) if k != "raw" else v) for k, v in x.items()} for x in recs]
     sites.sort(key=lambda x: (STATUS_ORDER.index(x["status"]) if x["status"] in STATUS_ORDER else 99, -x["records"], x["host"]))

@@ -422,6 +422,15 @@ with tempfile.TemporaryDirectory() as td:
     finally:
         _soc.CACHE = saved_cache
 
+# the same record reached through two websites (open-data portal + SOS spec) is listed once, naming both
+from govportal.connectors import Outcome as _O, record as _rec  # noqa: E402
+_raw = {"entityname": "LUNGPACER MEDICAL USA INC.", "entityid": "1"}
+_o1, _o2 = _O("data", records=[_rec(title="x", raw=_raw)]), _O("data", records=[_rec(title="y", raw=dict(_raw))])
+_res = {"results": {"data.colorado.gov": ("socrata", "", "", _o1), "coloradosos.gov": ("rest", "co", "", _o2)},
+        "sites": {}}
+_s, _r = _report.rows(_res)
+check4("one row per record across websites", (len(_r), _r[0]["host"] if _r else ""), (1, "coloradosos.gov, data.colorado.gov"))
+
 # no two specs send the same request (the same records would be listed twice under two specs)
 _seen = {}
 for _kind in ("rest", "html", "form", "bulk"):
