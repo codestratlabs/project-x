@@ -1,14 +1,16 @@
 """Outputs of one run, in <PX_WORK>/out/<company>/govportal/ (never committed):
 
   websites.csv      every website of the master list: connector, status, records, requests, first URL, note
-  records.csv       one row per record found (website, source, how it matched, title, id, date, link)
+  records.csv       one row per real record (website, source, how it matched, title, id, date, link)
   records.jsonl     the same with the full record as the portal returned it
+  set_aside.csv     the records set aside as look-alikes or junk, one line each: website, source, title, id, link
+                    and the reason (rules, the model check or the model review); nothing else keeps them
   requests.csv      every request (keys redacted): URL, HTTP status, bytes, ms, from cache
   identity.json     the identifiers used (CIK, EIN, UEI, LEI) and the search terms
   summary.json      counts by status and connector type, run time, switch state
   <Name>_gov_portals.xlsx   Summary, Websites, Records, Requests
 add_to_workbook() puts two sheets in the findings workbook: "Gov portals" (websites with data) and "Gov portal records"
-(real records only; records set aside as look-alikes stay, with their reasons, in records.csv and the own workbook).
+(the real records).
 """
 from __future__ import annotations
 
@@ -47,13 +49,14 @@ STATUS_ORDER = ["data", "no data", "blocked", "unreachable", "needs key", "needs
                 "error", "manual", "skip", "other country"]
 SITE_COLS = ["host", "status", "records", "returned", "connector", "spec", "country", "state", "government", "owner",
              "level", "jurisdiction", "category", "requests", "http", "first_url", "note", "reason"]
-REC_COLS = ["host", "connector", "source", "match", "set_aside", "llm", "review", "title", "id", "date", "link", "matched", "request_url"]
+REC_COLS = ["host", "connector", "source", "match", "llm", "review", "title", "id", "date", "link", "matched", "request_url"]
 
 
 def out_dir(co: str) -> Path:
     return px.OUT / co / "govportal"
 
 
+ASIDE_COLS = ["host", "source", "title", "id", "date", "link", "set_aside"]
 SEARCH_ONLY = re.compile(r"highlight|excerpt|snippet|^_?score$|matched_?terms", re.I)
 
 
@@ -100,7 +103,8 @@ def rows(res: dict) -> tuple[list, list]:
     for host, (conn, spec, why, o) in res["results"].items():
         s = res["sites"].get(host, {})
         http = Counter(o.statuses)
-        sites.append({"host": host, "status": o.status, "records": len(o.records), "returned": o.returned,
+        sites.append({"host": host, "status": o.status, "returned": o.returned,
+                      "records": sum(1 for x in o.records if x["match"] != "look-alike"),
                       "connector": conn, "spec": spec, "country": s.get("country", ""), "state": s.get("state", ""),
                       "government": s.get("government", ""), "owner": s.get("owner", ""),
                       "level": s.get("level", ""), "jurisdiction": s.get("jurisdiction", ""),
@@ -138,7 +142,13 @@ def write(res: dict) -> Path:
     co = res["company"]
     d = out_dir(co.key)
     d.mkdir(parents=True, exist_ok=True)
-    sites, recs = rows(res)
+    sites, every = rows(res)
+    recs = [r for r in every if r["match"] != "look-alike"]          # only real records are written as records;
+    aside = [r for r in every if r["match"] == "look-alike"]         # the set-aside ones go to a small log
+    with open(d / "set_aside.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, ASIDE_COLS, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(aside)
     with open(d / "websites.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, SITE_COLS)
         w.writeheader()
@@ -160,7 +170,7 @@ def write(res: dict) -> Path:
     summary = {"company": co.name, "countries": ", ".join(res.get("countries", [])),
                "location": "; ".join(res.get("location", {}).get("detail", [])) or res.get("location", {}).get("source", ""),
                "websites_in_scope": sum(1 for s in sites if s["status"] != "other country"),
-               "seconds": res["seconds"], "websites": len(sites), "records": len(recs),
+               "seconds": res["seconds"], "websites": len(sites), "records": len(recs), "set_aside": len(aside),
                "requests": len(res["requests"]), "from_cache": sum(1 for r in res["requests"] if r["cache"]),
                "by_status": dict(Counter(s["status"] for s in sites)),
                "by_connector": {c: dict(Counter(s["status"] for s in sites if s["connector"] == c))
@@ -208,7 +218,8 @@ def xlsx(path: Path, summary: dict, sites: list, recs: list, reqs: list) -> None
     wb = openpyxl.Workbook()
     s = wb.active
     s.title = "Summary"
-    for k in ("company", "countries", "location", "websites", "websites_in_scope", "records", "requests", "from_cache",
+    for k in ("company", "countries", "location", "websites", "websites_in_scope", "records", "set_aside", "requests",
+              "from_cache",
               "seconds", "switch"):
         s.append([k, str(summary[k])])
     s.append([])

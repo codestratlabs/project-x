@@ -566,5 +566,24 @@ with tempfile.TemporaryDirectory() as _td:
         _report.out_dir = _saved_out
 check4("workbook: only real records", (_n, len(_rows) - 1), (1, 1))
 
+# set-aside rows: not written as records, only to the small log
+with tempfile.TemporaryDirectory() as _td:
+    _saved_out, _report.out_dir = _report.out_dir, (lambda co: Path(_td))
+    _real = _rec(title="real", rid="R1", match="name match", raw={"a": 1})
+    _junk = _rec(title="aerospace typo", rid="J1", match="look-alike", raw={"b": 2}); _junk["set_aside"] = "model: aerospace"
+    _co = Company("x", "X", re.compile("x"), ["X"], {}, [])
+    _res = {"company": _co, "settings": st, "results": {"h": ("rest", "s", "", _O("data", records=[_real, _junk]))},
+            "sites": {}, "requests": [], "seconds": 1, "location": {}, "countries": ["US"]}
+    try:
+        _report.write(_res)
+        _recs_csv = list(_csv.DictReader(open(Path(_td) / "records.csv")))
+        _aside_csv = list(_csv.DictReader(open(Path(_td) / "set_aside.csv")))
+        _sum = json.loads((Path(_td) / "summary.json").read_text())
+    finally:
+        _report.out_dir = _saved_out
+check4("records.csv: real only", [r["id"] for r in _recs_csv], ["R1"])
+check4("set_aside.csv: the junk with its reason", [(r["id"], r["set_aside"]) for r in _aside_csv], [("J1", "model: aerospace")])
+check4("summary counts", (_sum["records"], _sum["set_aside"]), (1, 1))
+
 print("\n".join(fails4) if fails4 else "review-fix checks passed")
 sys.exit(1 if (fails or fails2 or fails3 or fails4) else 0)
