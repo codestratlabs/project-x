@@ -1,6 +1,9 @@
 """Every folder the pipeline reads or writes, in one place. Each can be moved with an environment variable.
 
     PX_CONFIG_DIR    company configs (<company>.json)                                                default: pipeline/config
+    PX_CONFIG_FILE   one company JSON used instead, for the company named in PX_CONFIG_FOR only (both set by
+                     run_company.py --config and govportal --config; a value left in the shell for another company is
+                     ignored)
     PX_FINDER_DIR    the company-finder code (and its .env)                    default: <repo>/company-finder, else ../company-finder
     PX_DATA          raw data root: holds dumps/ (downloaded filings) and input/ (Form D database)   default: the folder above the repo
     PX_DUMPS         downloaded filings and their manifests                                           default: $PX_DATA/dumps
@@ -35,6 +38,11 @@ OUT = WORK / "out"
 
 
 def config_path(company: str) -> Path:
+    """PX_CONFIG_FILE when PX_CONFIG_FOR names this company (one JSON passed with run_company.py --config, read by
+    every step that uses config_path and by govportal), else $PX_CONFIG_DIR/<company>.json."""
+    one = os.environ.get("PX_CONFIG_FILE", "").strip()
+    if one and os.environ.get("PX_CONFIG_FOR", "").strip() == company:
+        return Path(one)
     return CONFIG / f"{company}.json"
 
 

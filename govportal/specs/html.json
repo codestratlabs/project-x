@@ -1,0 +1,403 @@
+{
+ "gsa_elibrary": {
+  "title": "GSA eLibrary (schedule contractors)",
+  "hosts": [
+   "gsaelibrary.gsa.gov"
+  ],
+  "url": "https://www.gsaelibrary.gsa.gov/ElibMain/searchResults.do?searchText={term}&searchType=allWords"
+ },
+ "pa_contracts": {
+  "title": "Pennsylvania Treasury contracts e-library",
+  "hosts": [
+   "contracts.patreasury.gov"
+  ],
+  "url": "https://contracts.patreasury.gov/search.aspx?vendor={term}"
+ },
+ "ip_australia_tm": {
+  "title": "IP Australia trade marks",
+  "hosts": [
+   "search.ipaustralia.gov.au"
+  ],
+  "url": "https://search.ipaustralia.gov.au/trademarks/search/quick?q={term}"
+ },
+ "accessgudid": {
+  "title": "FDA AccessGUDID device search",
+  "hosts": [
+   "accessgudid.nlm.nih.gov"
+  ],
+  "url": "https://accessgudid.nlm.nih.gov/devices/search?query={term}"
+ },
+ "uk_find_tender": {
+  "title": "UK Find a Tender",
+  "hosts": [
+   "find-tender.service.gov.uk"
+  ],
+  "url": "https://www.find-tender.service.gov.uk/Search/Results?keywords={term}"
+ },
+ "faa_registry": {
+  "title": "FAA aircraft registry (owner name)",
+  "hosts": [
+   "registry.faa.gov",
+   "faa.gov"
+  ],
+  "url": "https://registry.faa.gov/AircraftInquiry/Search/NameResult?Nametxt={term}&sort_option=1&PageNo=1"
+ },
+ "dtic": {
+  "title": "DTIC technical reports",
+  "hosts": [
+   "apps.dtic.mil"
+  ],
+  "blocked_before": true,
+  "url": "https://apps.dtic.mil/sti/search?q={term}"
+ },
+ "afit_scholar": {
+  "title": "AFIT Scholar",
+  "hosts": [
+   "scholar.afit.edu"
+  ],
+  "blocked_before": true,
+  "url": "https://scholar.afit.edu/do/search/?q={term}&start=0&context=4416471"
+ },
+ "uk_ipo_tm": {
+  "title": "UK IPO trade marks",
+  "hosts": [
+   "trademarks.ipo.gov.uk"
+  ],
+  "blocked_before": true,
+  "url": "https://trademarks.ipo.gov.uk/ipo-tmtext/page/Results?searchType=WordMark&wordMark={term}"
+ },
+ "tga_artg": {
+  "title": "TGA Australian Register of Therapeutic Goods",
+  "hosts": [
+   "tga.gov.au"
+  ],
+  "blocked_before": true,
+  "url": "https://www.tga.gov.au/resources/artg?keywords={term}"
+ },
+ "lobby_canada": {
+  "title": "Registry of Lobbyists (Canada)",
+  "hosts": [
+   "lobbycanada.gc.ca"
+  ],
+  "blocked_before": true,
+  "url": "https://lobbycanada.gc.ca/app/secure/ocl/lrs/do/advSrch?V_SEARCH.command=navigate&V_SEARCH.docsStart=1&searchText={term}"
+ },
+ "defense_gov": {
+  "title": "defense.gov site search (contract announcements)",
+  "hosts": [
+   "defense.gov"
+  ],
+  "blocked_before": true,
+  "url": "https://www.defense.gov/Search-Results/Term/2586/{term}/"
+ },
+ "wa_atg_breaches": {
+  "title": "Washington AG data breach notifications",
+  "hosts": [
+   "atg.wa.gov"
+  ],
+  "list": true,
+  "paged": {
+   "url": "https://www.atg.wa.gov/data-breach-notifications?page={page}",
+   "from": 0,
+   "to": 39
+  }
+ },
+ "al_incentives": {
+  "title": "Alabama Department of Commerce incentive agreements",
+  "hosts": [
+   "madeinalabama.com"
+  ],
+  "list": true,
+  "url": "https://www.madeinalabama.com/resources/public-records/incentives-records/"
+ },
+ "ak_warn": {
+  "title": "Alaska WARN notices",
+  "hosts": [
+   "jobs.alaska.gov"
+  ],
+  "list": true,
+  "url": "https://jobs.alaska.gov/rr/WARN_notices.htm"
+ },
+ "mn_warn": {
+  "title": "Minnesota WARN notices (DEED)",
+  "hosts": [
+   "mn.gov"
+  ],
+  "list": true,
+  "urls": [
+   "https://mn.gov/deed/business/layoff-resources/",
+   "https://mn.gov/deed/business/layoff-resources/warn-archive/index.jsp"
+  ]
+ },
+ "nist_ai_consortium": {
+  "title": "NIST AI Consortium members",
+  "hosts": [
+   "nist.gov"
+  ],
+  "list": true,
+  "url": "https://www.nist.gov/artificial-intelligence/nist-ai-consortium/nist-ai-consortium-members"
+ },
+ "md_warn": {
+  "title": "Maryland WARN notices (Department of Labor)",
+  "hosts": [
+   "dllr.state.md.us",
+   "labor.maryland.gov"
+  ],
+  "list": true,
+  "urls": [
+   "https://dllr.state.md.us/employment/warn.shtml",
+   "https://dllr.state.md.us/employment/warn2015.shtml",
+   "https://dllr.state.md.us/employment/warn2016.shtml",
+   "https://dllr.state.md.us/employment/warn2017.shtml",
+   "https://dllr.state.md.us/employment/warn2018.shtml",
+   "https://dllr.state.md.us/employment/warn2019.shtml",
+   "https://dllr.state.md.us/employment/warn2020.shtml",
+   "https://dllr.state.md.us/employment/warn2021.shtml",
+   "https://dllr.state.md.us/employment/warn2022.shtml",
+   "https://dllr.state.md.us/employment/warn2023.shtml",
+   "https://dllr.state.md.us/employment/warn2024.shtml",
+   "https://dllr.state.md.us/employment/warn2025.shtml"
+  ]
+ },
+ "dc_warn": {
+  "title": "District of Columbia WARN notifications",
+  "hosts": [
+   "does.dc.gov"
+  ],
+  "list": true,
+  "urls": [
+   "https://does.dc.gov/page/industry-closings-and-layoffs-warn-notifications-2021",
+   "https://does.dc.gov/page/industry-closings-and-layoffs-warn-notifications-2022",
+   "https://does.dc.gov/page/industry-closings-and-layoffs-warn-notifications-2023",
+   "https://does.dc.gov/page/industry-closings-and-layoffs-warn-notifications-2024",
+   "https://does.dc.gov/page/industry-closings-and-layoffs-warn-notifications-2025",
+   "https://does.dc.gov/page/industry-closings-and-layoffs-warn-notifications-2026"
+  ]
+ },
+ "sd_warn": {
+  "title": "South Dakota WARN notices",
+  "hosts": [
+   "dlr.sd.gov"
+  ],
+  "list": true,
+  "url": "https://dlr.sd.gov/workforce_services/businesses/warn_notices.aspx"
+ },
+ "pa_warn": {
+  "title": "Pennsylvania WARN notices (L&I)",
+  "hosts": [
+   "pa.gov"
+  ],
+  "list": true,
+  "url": "https://www.pa.gov/agencies/dli/programs-services/workforce-development-home/warn-requirements/warn-notices"
+ },
+ "il_gaming": {
+  "title": "Illinois Gaming Board lists and cease-and-desist letters",
+  "hosts": [
+   "igb.illinois.gov"
+  ],
+  "list": true,
+  "urls": [
+   "https://igb.illinois.gov/casino-gambling/casino-lists.html",
+   "https://igb.illinois.gov/sports-wagering/cease-and-desist-letters.html",
+   "https://igb.illinois.gov/casino-gambling/cease-and-desist-letters.html",
+   "https://igb.illinois.gov/content/soi/igb/en/sports-wagering/sports-lists/jcr:content/responsivegrid/container/container_293684588/container/data_table.datatablejson.json"
+  ]
+ },
+ "uspto_patentee_index": {
+  "title": "USPTO Official Gazette weekly patentee index (last 52 issues)",
+  "hosts": [
+   "patentsgazette.uspto.gov"
+  ],
+  "list": true,
+  "paged": {
+   "url": "https://patentsgazette.uspto.gov/week{page}/OG/patentee/alpha{letter}.html",
+   "from": 1,
+   "to": 52,
+   "pad": 2
+  }
+ },
+ "nist_cmvp": {
+  "title": "NIST FIPS 140 validated cryptographic modules (by vendor)",
+  "hosts": [
+   "csrc.nist.gov"
+  ],
+  "url": "https://csrc.nist.gov/projects/cryptographic-module-validation-program/validated-modules/search?SearchMode=Basic&Vendor={term}&CertificateStatus=Active&ValidationYear=0"
+ },
+ "ny_warn_legacy": {
+  "title": "New York WARN notices (legacy list, to March 2025)",
+  "hosts": [
+   "dol.ny.gov"
+  ],
+  "list": true,
+  "url": "https://dol.ny.gov/legacy-warn-notices"
+ },
+ "ar_opinions": {
+  "title": "Arkansas Supreme Court and Court of Appeals opinions",
+  "hosts": [
+   "arcourts.gov"
+  ],
+  "url": "https://opinions.arcourts.gov/ark/en/a/s/index.do?cont={term}&iframe=true"
+ },
+ "va_warn": {
+  "title": "Virginia WARN notices (Virginia Works)",
+  "hosts": [
+   "vec.virginia.gov",
+   "virginiaworks.gov"
+  ],
+  "list": true,
+  "url": "https://virginiaworks.gov/im-an-employer/retain-and-grow/warn-notices/"
+ },
+ "ca_contracts_grants": {
+  "title": "Government of Canada proactive disclosure: contracts and grants",
+  "hosts": [
+   "search.open.canada.ca"
+  ],
+  "urls": [
+   "https://search.open.canada.ca/contracts/?search_text={term}",
+   "https://search.open.canada.ca/grants/?search_text={term}"
+  ]
+ },
+ "nc_warn": {
+  "title": "North Carolina WARN summary list",
+  "hosts": [
+   "commerce.nc.gov"
+  ],
+  "list": true,
+  "url": "https://www.commerce.nc.gov/data-tools-reports/labor-market-data-tools/workforce-warn-reports/report-workforce-warn-summary-list-2026"
+ },
+ "fedramp_marketplace": {
+  "title": "FedRAMP marketplace (all offerings, one JSON)",
+  "hosts": [
+   "marketplace.fedramp.gov",
+   "fedramp.gov"
+  ],
+  "list": true,
+  "url": "https://www.fedramp.gov/marketplace/products/__data.json"
+ },
+ "wv_warn": {
+  "title": "West Virginia WARN listing",
+  "hosts": [
+   "workforcewv.org"
+  ],
+  "list": true,
+  "url": "https://workforcewv.org/businesses/layoffs-downsizing/warn-listing/"
+ },
+ "eeoc_newsroom": {
+  "title": "EEOC newsroom search",
+  "hosts": [
+   "eeoc.gov"
+  ],
+  "url": "https://www.eeoc.gov/newsroom/search?keywords={term}"
+ },
+ "cftc_press": {
+  "title": "CFTC press releases",
+  "hosts": [
+   "cftc.gov"
+  ],
+  "url": "https://www.cftc.gov/PressRoom/PressReleases?combine={term}&field_press_release_types_value=All&prtid=All&year=all"
+ },
+ "de_courtconnect": {
+  "title": "Delaware CourtConnect party search (last name or company, starts with)",
+  "hosts": [
+   "courts.delaware.gov",
+   "courtconnect.courts.delaware.gov"
+  ],
+  "url": "https://courtconnect.courts.delaware.gov/cc/cconnect/ck_public_qry_cpty.cp_personcase_srch_details?backto=P&soundex_ind=&partial_ind=checked&last_name={term}&first_name=&middle_name=&begin_date=&end_date=&case_type=ALL&id_code=&PageNo=1"
+ },
+ "calpers_pe": {
+  "title": "CalPERS private equity fund performance",
+  "hosts": [
+   "calpers.ca.gov"
+  ],
+  "list": true,
+  "url": "https://www.calpers.ca.gov/investments/about-investment-office/investment-organization/pep-fund-performance-print"
+ },
+ "kr_englishdart_company": {
+  "title": "Korea FSS English DART company search (name, market, stock code, corp code)",
+  "hosts": [
+   "englishdart.fss.or.kr"
+  ],
+  "url": "https://englishdart.fss.or.kr/dsbc001/search.ax?currentPage=1&businessCode=all&corpTypeAll=all&autoSearchCorp=Y&textCrpNm={term}&corpType=P&corpType=A&corpType=X&corpType=E&textCrpNmAddPer=true"
+ },
+ "be_kbo_name": {
+  "title": "Belgium Crossroads Bank for Enterprises (KBO/CBE) public search by name",
+  "hosts": [
+   "economie.fgov.be"
+  ],
+  "url": "https://kbopub.economie.fgov.be/kbopub/zoeknaamfonetischform.html?lang=en&searchWord={term}&_oudeBenaming=on&pstcdeNPRP=&postgemeente1=&ondNP=true&_ondNP=on&ondRP=true&_ondRP=on&rechtsvormFonetic=ALL&vest=true&_vest=on&filterEnkelActieve=true&_filterEnkelActieve=on&actionNPRP=Search",
+  "note": "phonetic name search, active entities and establishment units; the site shows a CAPTCHA after heavy use, keep the rate low"
+ },
+ "ibbi_announcements": {
+  "title": "IBBI insolvency public announcements (corporate debtor name)",
+  "hosts": [
+   "ibbi.gov.in"
+  ],
+  "url": "https://ibbi.gov.in/public-announcement?ann=&title={term}&date=&export_excel=export_excel",
+  "note": "the tab-separated export (served as .xls); the HTML page answers 500 to an Accept header that lists application/json first"
+ },
+ "me_sjc_opinions": {
+  "title": "Maine Supreme Judicial Court (Law Court) opinions lists",
+  "hosts": [
+   "courts.maine.gov"
+  ],
+  "list": true,
+  "urls": [
+   "https://www.courts.maine.gov/courts/sjc/opinions.html",
+   "https://www.courts.maine.gov/courts/sjc/lawcourt/2025/index.html",
+   "https://www.courts.maine.gov/courts/sjc/lawcourt/2024/index.html",
+   "https://www.courts.maine.gov/courts/sjc/lawcourt/2023/index.html",
+   "https://www.courts.maine.gov/courts/sjc/lawcourt/2022/index.html",
+   "https://www.courts.maine.gov/courts/sjc/lawcourt/2021/index.html",
+   "https://www.courts.maine.gov/courts/sjc/lawcourt/2020/index.html",
+   "https://www.courts.maine.gov/courts/sjc/lawcourt/2019/index.html",
+   "https://www.courts.maine.gov/courts/sjc/lawcourt/2018/index.html",
+   "https://www.courts.maine.gov/courts/sjc/lawcourt/2017/index.html"
+  ],
+  "note": "appellate opinions only; trial-court party search (eCourts) needs reCAPTCHA"
+ },
+ "hi_opinions": {
+  "title": "Hawaii appellate opinions and orders list (newest 3,000)",
+  "hosts": [
+   "courts.state.hi.us"
+  ],
+  "list": true,
+  "paged": {
+   "url": "https://www.courts.state.hi.us/opinions_and_orders/opinions/page/{page}",
+   "from": 1,
+   "to": 60
+  },
+  "note": "50 rows a page, newest first; about 299 pages back to 2010, only the newest 60 pages read; eCourt Kokua needs reCAPTCHA"
+ },
+ "wv_courts_search": {
+  "title": "West Virginia Business Court Division cases and appellate opinions",
+  "hosts": [
+   "courtswv.gov"
+  ],
+  "urls": [
+   "https://www.courtswv.gov/lower-courts/business-court-division/case-search?combine={term}",
+   "https://www.courtswv.gov/appellate-courts/supreme-court-of-appeals/opinions?combine={term}",
+   "https://www.courtswv.gov/appellate-courts/intermediate-court-of-appeals/opinions?combine={term}"
+  ]
+ },
+ "ny_openbook_contracts": {
+  "title": "Open Book New York state contracts (vendor name begins with)",
+  "hosts": [
+   "osc.ny.gov"
+  ],
+  "url": "https://wwe2.osc.state.ny.us/transparency/contracts/contractresults.cfm?a=Z0000&ac=&au=X0000&v={term}&vo=B&cn=&c=-1&cs=&selOrigDateChoiceOperator=0&txtOrigFromDate=&txtOrigToDate=&selCTDateChoice=0&selCTDateChoiceOperator=0&txtCTFromDate=&txtCTToDate=&selContractAmountChoice=0&txtContractAmount1=&txtContractAmount2=&b=Search"
+ },
+ "uspto_ttabvue_party": {
+  "title": "USPTO TTABVUE proceedings by party name",
+  "hosts": [
+   "ttabvue.uspto.gov"
+  ],
+  "url": "https://ttabvue.uspto.gov/ttabvue/v?qt=adv&procstatus=All&pn={term}&pop=&page=1"
+ },
+ "sd_supreme_opinions": {
+  "title": "South Dakota Supreme Court opinions (title keyword)",
+  "hosts": [
+   "ujs.sd.gov"
+  ],
+  "url": "https://ujs.sd.gov/supreme-court/opinions/?keywords={term}&year=&archive=true&page=1"
+ }
+}

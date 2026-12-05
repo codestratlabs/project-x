@@ -1,0 +1,6 @@
+{
+ "bodacc.fr": {"domain": "bodacc-datadila.opendatasoft.com", "datasets": ["annonces-commerciales"], "id_field": "id",
+               "date_field": "dateparution"},
+ "boamp.fr": {"domain": "boamp-datadila.opendatasoft.com", "datasets": ["boamp"], "id_field": "idweb",
+              "date_field": "dateparution"}
+}

@@ -1,0 +1,110 @@
+{
+ "api.bls.gov": {
+  "connector": "skip",
+  "reason": "reference data API (wage and price series): no company search"
+ },
+ "bls.gov": {
+  "connector": "skip",
+  "reason": "reference data API (wage and price series): no company search"
+ },
+ "api.fiscaldata.treasury.gov": {
+  "connector": "skip",
+  "reason": "reference data API (exchange rates, debt): no company search"
+ },
+ "fiscaldata.treasury.gov": {
+  "connector": "skip",
+  "reason": "reference data API (exchange rates, debt): no company search"
+ },
+ "markets.newyorkfed.org": {
+  "connector": "skip",
+  "reason": "reference data API (reference rates): no company search"
+ },
+ "newyorkfed.org": {
+  "connector": "skip",
+  "reason": "reference data API (reference rates): no company search"
+ },
+ "eia.gov": {
+  "connector": "skip",
+  "reason": "energy statistics API: no company search"
+ },
+ "api.data.gov": {
+  "connector": "skip",
+  "reason": "key portal for other APIs (its key API_DATA_GOV_KEY serves Regulations.gov, FEC, GovInfo, FAC, FTC, FCC)"
+ },
+ "api.congress.gov": {
+  "connector": "skip",
+  "reason": "Congress.gov API has no full-text or company search (bills by number); GovInfo covers the text"
+ },
+ "foia.gov": {
+  "connector": "skip",
+  "reason": "FOIA request routing API: no company records"
+ },
+ "epo.org": {
+  "connector": "manual",
+  "reason": "EPO Open Patent Services needs OAuth credentials (free registration; not set up)"
+ },
+ "kvk.nl": {
+  "connector": "manual",
+  "reason": "KVK APIs are paid"
+ },
+ "assignmentcenter.uspto.gov": {
+  "connector": "manual",
+  "reason": "public POST backend; request format not documented"
+ },
+ "ccfs-api.prod.sos.wa.gov": {
+  "connector": "manual",
+  "reason": "refused scripts ('system verification'): by hand"
+ },
+ "openpaymentsdata.cms.gov": {
+  "connector": "manual",
+  "reason": "blocks automated traffic: by hand"
+ },
+ "wied.uscourts.gov": {
+  "connector": "manual",
+  "reason": "robots.txt disallows the site search (/search/node/...): by hand"
+ },
+ "checkbooknyc.com": {
+  "connector": "manual",
+  "reason": "official XML API answers scripts with an Incapsula bot challenge (2026-12-03)"
+ },
+ "app.companiesoffice.govt.nz": {
+  "connector": "manual",
+  "reason": "robots.txt disallows the companies search page: by hand"
+ },
+ "companies-register.companiesoffice.govt.nz": {
+  "connector": "manual",
+  "reason": "robots.txt disallows the companies search page: by hand"
+ },
+ "efts.sec.gov": {
+  "connector": "skip",
+  "reason": "covered by the main pipeline: EDGAR full-text search: the main pipeline downloads these filings (tools/download_filings.py, nport.py)"
+ },
+ "nasaaefd.org": {
+  "connector": "skip",
+  "reason": "covered by the main pipeline: searched through EDGAR full-text search, which the main pipeline already runs (tools/download_filings.py)"
+ },
+ "data.sec.gov": {
+  "connector": "skip",
+  "reason": "covered by the main pipeline: EDGAR submissions: called by the main pipeline (sources/formd_db.py, tools/build_formd_db.py)"
+ },
+ "sec.gov": {
+  "connector": "skip",
+  "reason": "covered by the main pipeline: EDGAR filings and submissions: downloaded by the main pipeline (tools/download_filings.py, sources/formd_db.py)"
+ },
+ "efast.dol.gov": {
+  "connector": "skip",
+  "reason": "covered by the main pipeline: Form 5500 filings: the main pipeline reads them from the DOL bulk files (tools/dol_rows.py)"
+ },
+ "askebsa.dol.gov": {
+  "connector": "skip",
+  "reason": "covered by the main pipeline: Form 5500 bulk files: read by the main pipeline (tools/dol_rows.py)"
+ },
+ "dol.gov": {
+  "connector": "skip",
+  "reason": "covered by the main pipeline: Form 5500 data sets: read by the main pipeline (tools/dol_rows.py)"
+ },
+ "efast2-filings-public.s3.amazonaws.com": {
+  "connector": "skip",
+  "reason": "covered by the main pipeline: Form 5500 return PDFs: the same filings the main pipeline reads (tools/dol_rows.py)"
+ }
+}

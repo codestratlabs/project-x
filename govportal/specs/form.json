@@ -1,0 +1,191 @@
+{
+ "wa_warn": {
+  "title": "Washington WARN notices (ESD, company search)",
+  "hosts": [
+   "esd.wa.gov",
+   "fortress.wa.gov"
+  ],
+  "form_url": "https://fortress.wa.gov/esd/file/WARN/Public/SearchWARN.aspx",
+  "form": {
+   "id": "form1"
+  },
+  "fields": {
+   "ucPSW$txtSearch": "{term}"
+  },
+  "submit": {
+   "ucPSW$btnSearchCompany": "Search"
+  }
+ },
+ "ri_sos": {
+  "title": "Rhode Island Secretary of State business search",
+  "hosts": [
+   "sos.ri.gov",
+   "business.sos.ri.gov"
+  ],
+  "form_url": "https://business.sos.ri.gov/CorpWeb/CorpSearch/CorpSearch.aspx",
+  "form": {
+   "id": "form1"
+  },
+  "fields": {
+   "ctl00$MainContent$CorpSearch": "rdoByEntityName",
+   "ctl00$MainContent$txtEntityName": "{term}",
+   "ctl00$MainContent$ddBeginsWithEntityName": "F"
+  },
+  "submit": {
+   "ctl00$MainContent$btnSearch": "Search"
+  }
+ },
+ "procontract_contracts_register": {
+  "title": "ProContract (Proactis) contracts register, all UK buyer portals, supplier search",
+  "hosts": [
+   "procontract.due-north.com"
+  ],
+  "form_url": "https://procontract.due-north.com/ContractsRegister/Index?resetFilter=True",
+  "form": {
+   "id": "filterGridForm"
+  },
+  "fields": {
+   "ResultFilter.GeneralSearchFilter.SearchValue": "{term}",
+   "ResultFilter.GeneralSearchFilter.SearchTypeValue": "Supplier",
+   "FilterResultItems.PortalWithAllOptionFilter": "AllPortals"
+  },
+  "submit": {
+   "ResultFilter.GeneralSearchFilter.Search": "Go"
+  }
+ },
+ "sell2wales_search": {
+  "title": "Sell2Wales notice search (keywords)",
+  "hosts": [
+   "sell2wales.gov.wales"
+  ],
+  "form_url": "https://www.sell2wales.gov.wales/search/Search_MainPage.aspx",
+  "form": {
+   "id": "aspnetForm"
+  },
+  "fields": {
+   "ctl00$MainBody$txtKeywords": "{term}"
+  },
+  "submit": {
+   "ctl00$MainBody$btnSearch": "Search"
+  }
+ },
+ "jp_houjin_bangou": {
+  "title": "Japan NTA corporate number search (name, partial match; Japanese names only)",
+  "hosts": [
+   "houjin-bangou.nta.go.jp"
+  ],
+  "form_url": "https://www.houjin-bangou.nta.go.jp/kensaku-kekka.html",
+  "form": {
+   "id": "appForm"
+  },
+  "fields": {
+   "houzinNmShTypeRbtn": "2",
+   "houzinNmTxtf": "{term}",
+   "houzinAddrShTypeRbtn": "1",
+   "searchFlg": "1",
+   "search": "true",
+   "japanese": "true",
+   "prefectureLst": "",
+   "viewNumAnc": "50"
+  }
+ },
+ "mx_psm_publicaciones": {
+  "title": "Mexico Secretaria de Economia PSM, publications of commercial companies (keyword search)",
+  "hosts": [
+   "rpc.economia.gob.mx",
+   "psm.economia.gob.mx"
+  ],
+  "form_url": "https://psm.economia.gob.mx/PSM/busqueda_resultados.jsf",
+  "form": {
+   "id": "j_idt9"
+  },
+  "fields": {
+   "pClave": "{term}"
+  },
+  "submit": {
+   "j_idt18": "Buscar"
+  }
+ },
+ "nj_business_name": {
+  "title": "New Jersey DORES business name search",
+  "hosts": [
+   "njportal.com"
+  ],
+  "form_url": "https://www.njportal.com/DOR/BusinessNameSearch/Search/BusinessName",
+  "form": {
+   "action_contains": "BusinessName"
+  },
+  "fields": {
+   "BusinessName": "{term}"
+  }
+ },
+ "ca6_opinions": {
+  "title": "U.S. Court of Appeals for the Sixth Circuit opinions (short title search)",
+  "hosts": [
+   "opn.ca6.uscourts.gov"
+  ],
+  "form_url": "https://www.opn.ca6.uscourts.gov/opinions/opinion.php",
+  "form": {
+   "action_contains": "opinions.php"
+  },
+  "fields": {
+   "TITLE": "{term}"
+  }
+ },
+ "ofac_sanctions_search": {
+  "title": "OFAC Sanctions List Search (SDN and non-SDN, exact name score 100)",
+  "hosts": [
+   "sanctionssearch.ofac.treas.gov"
+  ],
+  "form_url": "https://sanctionssearch.ofac.treas.gov/",
+  "form": {
+   "id": "aspnetForm"
+  },
+  "fields": {
+   "ctl00$MainContent$txtLastName": "{term}",
+   "ctl00$MainContent$ddlType": "",
+   "ctl00$MainContent$ddlList": "",
+   "ctl00$MainContent$ddlCountry": "",
+   "ctl00$MainContent$lstPrograms": "",
+   "ctl00$MainContent$Slider1": "100",
+   "ctl00$MainContent$Slider1_Boundcontrol": "100"
+  },
+  "submit": {
+   "ctl00$MainContent$btnSearch": "Search"
+  }
+ },
+ "ky_sos_business": {
+  "title": "Kentucky Secretary of State business entity search",
+  "hosts": [
+   "sos.ky.gov",
+   "sosbes.sos.ky.gov"
+  ],
+  "form_url": "https://sosbes.sos.ky.gov/BusSearchNProfile/search.aspx",
+  "form": {
+   "id": "MasterForm"
+  },
+  "fields": {
+   "ctl00$MainContent$ddlSearchBy": "Business Name or Organization Number",
+   "ctl00$MainContent$txtSearch": "{term}"
+  },
+  "submit": {
+   "ctl00$MainContent$BSearch": "Search"
+  }
+ },
+ "hhs_ocr_breaches_csv": {
+  "title": "HHS OCR HIPAA breach portal (breaches under investigation, CSV export)",
+  "hosts": [
+   "ocrportal.hhs.gov"
+  ],
+  "form_url": "https://ocrportal.hhs.gov/ocr/breach/breach_report_hip.jsf",
+  "form": {
+   "id": "ocrForm"
+  },
+  "fields": {},
+  "submit": {
+   "ocrForm:j_idt396": "ocrForm:j_idt396"
+  },
+  "method": "post",
+  "note": "replays the 'Export as CSV' commandLink (JSF postback with the page's ViewState and session cookie); the whole current list comes back and the name is matched in it. The generated control id (j_idt396 on 2026-12-03, j_idt394 earlier) changes after redeploys: look up the link whose image title is 'Export as CSV'. Archive tab not covered."
+ }
+}
