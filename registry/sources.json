@@ -1,0 +1,281 @@
+{
+ "version": 1,
+ "_doc": "The registry of every outside source the pipeline downloads from: which URLs or APIs, how they are asked, how a company's records are recognised and when a file is fetched again. The code reads it at every run (registry/__init__.py); it is the stand-in for a sources table in a database later. What to fetch lives here; how (paging, parsing, date splitting) stays in code. Secrets are never stored here: only the name of the environment variable that holds them. runner = the program that downloads the dataset. unique_key = what makes a downloaded file unique (it is never downloaded twice). refresh = when a file already downloaded is fetched again: never | if_changed (the server's ETag / Last-Modified / size differ) | days:N.",
+ "defaults": {
+  "requests_per_second": 4,
+  "retries": 4,
+  "timeout_s": 120,
+  "user_agent_env": "SEC_USER_AGENT",
+  "user_agent_default": "ProjectX-Research admin@example.com"
+ },
+ "sources": [
+  {
+   "id": "sec",
+   "title": "SEC EDGAR",
+   "enabled": true,
+   "requests_per_second": 5,
+   "user_agent_env": "SEC_USER_AGENT",
+   "user_agent_required": true,
+   "datasets": [
+    {
+     "id": "filings",
+     "title": "Every filing document that names the company (EDGAR full-text search)",
+     "kind": "sec_fulltext",
+     "runner": "tools/download_filings.py",
+     "enabled": true,
+     "search_url": "https://efts.sec.gov/LATEST/search-index",
+     "search_cap": 10000,
+     "start": "2001-01-01",
+     "file_url": "https://www.sec.gov/Archives/edgar/data/{cik}/{accession_nodash}/{file}",
+     "index_url": "https://www.sec.gov/Archives/edgar/data/{cik}/{accession_nodash}/{accession}-index.html",
+     "terms_from": [
+      "name",
+      "aliases"
+     ],
+     "skip_forms": [
+      "NPORT-P",
+      "NPORT-P/A"
+     ],
+     "leave_out_own_form_d": true,
+     "short_names": true,
+     "folder": "<PX_DUMPS>/<company>/<form>/<accession>_<file>",
+     "manifest": "<PX_DUMPS>/<company>_manifest.csv",
+     "unique_key": [
+      "accession",
+      "file"
+     ],
+     "refresh": "never",
+     "note": "A filed document never changes, so a file already on disk (same accession and file name, not empty) is not fetched again. N-PORT XML is read by pipeline/sources/nport.py; the company's own Form D comes from the Form D database."
+    }
+   ]
+  },
+  {
+   "id": "dol",
+   "title": "U.S. Department of Labor",
+   "enabled": true,
+   "datasets": [
+    {
+     "id": "form5500",
+     "title": "Form 5500 and 5500-SF (employee benefit plans)",
+     "kind": "bulk_table",
+     "enabled": true,
+     "years": [
+      2024
+     ],
+     "files": [
+      {
+       "label": "Form 5500",
+       "url": "https://www.askebsa.dol.gov/FOIA%20Files/{year}/Latest/F_5500_{year}_Latest.zip",
+       "format": "zip_csv"
+      },
+      {
+       "label": "Form 5500-SF",
+       "url": "https://www.askebsa.dol.gov/FOIA%20Files/{year}/Latest/F_5500_SF_{year}_Latest.zip",
+       "format": "zip_csv"
+      }
+     ],
+     "match": [
+      {
+       "by": "ein",
+       "columns": [
+        "SPONS_DFE_EIN",
+        "SF_SPONS_EIN"
+       ]
+      }
+     ],
+     "name_columns": [
+      "SPONSOR_DFE_NAME",
+      "SF_SPONSOR_NAME"
+     ],
+     "record_id": [
+      "ACK_ID"
+     ],
+     "link": "https://www.dol.gov/agencies/ebsa/about-ebsa/our-activities/public-disclosure/foia/form-5500-datasets",
+     "note": "Matched by the plan sponsor's EIN only. EFAST2 search (efast.dol.gov) refuses scripts (403), so the bulk files are read instead.",
+     "runner": "govsources",
+     "unique_key": [
+      "file",
+      "year"
+     ],
+     "refresh": "if_changed"
+    },
+    {
+     "id": "enforcement",
+     "title": "Wage and Hour cases and OSHA inspections (DOL Data API v4)",
+     "kind": "rest_search",
+     "enabled": true,
+     "needs_key_env": "DOL_API_KEY",
+     "auth_header": "X-API-KEY",
+     "search": [
+      {
+       "label": "WHD cases",
+       "url": "https://apiprod.dol.gov/v4/get/WHD/enforcement/json?limit=200&filter_object={filter}",
+       "filter": {
+        "field": "trade_nm",
+        "operator": "like",
+        "value": "%{name}%"
+       },
+       "items": "data",
+       "id": "case_id",
+       "name": [
+        "trade_nm",
+        "legal_name"
+       ]
+      },
+      {
+       "label": "OSHA inspections",
+       "url": "https://apiprod.dol.gov/v4/get/OSHA/inspection/json?limit=200&filter_object={filter}",
+       "filter": {
+        "field": "estab_name",
+        "operator": "like",
+        "value": "%{name}%"
+       },
+       "items": "data",
+       "id": "activity_nr",
+       "name": [
+        "estab_name"
+       ]
+      }
+     ],
+     "match": [
+      {
+       "by": "name"
+      }
+     ],
+     "note": "These records carry no EIN: every hit is a name match to review against the company's address.",
+     "runner": "govsources",
+     "unique_key": [
+      "request"
+     ],
+     "refresh": "days:7"
+    }
+   ]
+  },
+  {
+   "id": "sbir",
+   "title": "SBIR / STTR awards (SBA, sbir.gov)",
+   "enabled": true,
+   "datasets": [
+    {
+     "id": "awards",
+     "title": "SBIR and STTR awards",
+     "kind": "bulk_table",
+     "enabled": true,
+     "files": [
+      {
+       "label": "SBIR awards",
+       "url": "https://data.www.sbir.gov/mod_awarddatapublic/award_data.csv",
+       "format": "csv",
+       "encoding": "utf-8-sig"
+      }
+     ],
+     "match": [
+      {
+       "by": "uei",
+       "columns": [
+        "UEI"
+       ]
+      },
+      {
+       "by": "name",
+       "columns": [
+        "Company"
+       ]
+      }
+     ],
+     "name_columns": [
+      "Company"
+     ],
+     "drop_columns": [
+      "Abstract"
+     ],
+     "record_id": [
+      "Agency Tracking Number",
+      "Contract"
+     ],
+     "link": "https://www.sbir.gov/awards",
+     "note": "The only SBIR award file with a UEI column (about 400 MB). The SBIR API (api.www.sbir.gov) returns 403.",
+     "runner": "govsources",
+     "unique_key": [
+      "file"
+     ],
+     "refresh": "if_changed"
+    }
+   ]
+  },
+  {
+   "id": "sec_iapd",
+   "title": "SEC Investment Adviser Public Disclosure",
+   "enabled": true,
+   "datasets": [
+    {
+     "id": "firms",
+     "title": "Adviser and broker-dealer firms",
+     "kind": "rest_search",
+     "enabled": true,
+     "search": [
+      {
+       "label": "firm search",
+       "url": "https://api.adviserinfo.sec.gov/search/firm?query={name}&nrows=50&start=0&wt=json",
+       "items": "hits.hits",
+       "id": "_source.firm_source_id",
+       "name": [
+        "_source.firm_name",
+        "_source.firm_other_names"
+       ]
+      }
+     ],
+     "detail": {
+      "url": "https://api.adviserinfo.sec.gov/search/firm/{id}"
+     },
+     "match": [
+      {
+       "by": "crd"
+      },
+      {
+       "by": "name"
+      }
+     ],
+     "link": "https://adviserinfo.sec.gov/firm/summary/{id}",
+     "note": "A firm is kept when its CRD is in company.crd, or its name or a former name matches company.name_regex (then it is a name match to review, e.g. an affiliate such as Kalshi Securities LLC).",
+     "runner": "govsources",
+     "unique_key": [
+      "request"
+     ],
+     "refresh": "days:7"
+    },
+    {
+     "id": "individuals",
+     "title": "Registered individuals (key people)",
+     "kind": "rest_search",
+     "enabled": false,
+     "terms_from": "key_people",
+     "search": [
+      {
+       "label": "individual search",
+       "url": "https://api.adviserinfo.sec.gov/search/individual?query={name}&nrows=50&start=0&wt=json",
+       "items": "hits.hits",
+       "id": "_source.ind_source_id",
+       "name": [
+        "_source.ind_firstname",
+        "_source.ind_lastname"
+       ]
+      }
+     ],
+     "match": [
+      {
+       "by": "name"
+      }
+     ],
+     "link": "https://adviserinfo.sec.gov/individual/summary/{id}",
+     "note": "Off until company.key_people is filled in the configs.",
+     "runner": "govsources",
+     "unique_key": [
+      "request"
+     ],
+     "refresh": "days:7"
+    }
+   ]
+  }
+ ]
+}

@@ -16,6 +16,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pipeline"))
 import paths as px  # noqa: E402  every data folder (PX_DATA, PX_DUMPS ...)
 
 ROOT = px.DATA                                       # holds dumps/ and input/
+
+
+def _gap() -> float:
+    """Seconds between requests: 1 / registry source "sec" requests_per_second (registry/sources.json), else 5 a second."""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        import registry
+        return 1.0 / float(registry.source("sec").get("requests_per_second", 5))
+    except Exception:                                     # noqa: BLE001  registry missing or invalid: SEC's published limit
+        return 0.2
+
+
+GAP = _gap()
 CONFIG = px.CONFIG
 _lock, _next, _s = threading.Lock(), [0.0], []
 
@@ -42,12 +55,12 @@ def session() -> requests.Session:
 
 
 def get(url: str, tries: int = 6, **kw) -> requests.Response:
-    """GET at most 5/s across threads; 429/403/5xx are retried with backoff. Returns the last response (check status_code)."""
+    """GET at most GAP apart across threads (registry: 5/s); 429/403/5xx are retried with backoff. Returns the last response (check status_code)."""
     r = None
     for i in range(tries):
         with _lock:
             wait = _next[0] - time.time()
-            _next[0] = max(_next[0], time.time()) + 0.2
+            _next[0] = max(_next[0], time.time()) + GAP
         if wait > 0:
             time.sleep(wait)
         try:

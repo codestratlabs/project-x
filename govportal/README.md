@@ -112,5 +112,13 @@ Statuses: `data`, `no data`, `blocked` (403/429 to every request), `unreachable`
 | `connectors/` | one module per connector type |
 | `tests/test_govportal.py` | offline checks (`python govportal/tests/test_govportal.py`) |
 
+## Overlap with govsources/
+
+`govsources/` (same repo, separate package) reads DOL Form 5500, DOL enforcement, SBIR awards and SEC IAPD by
+identifier (EIN, UEI, CRD) and keeps every raw file in a manifest. Its config (`govsources/sources.json`) replaces these
+specs here for those sources: `specs/rest.json` `sbir` (the SBIR API answers 403; govsources reads the award file with
+the UEI column), `iapd` (govsources adds the firm detail) and `dol_enforcement`. Nothing here was changed: with both
+switched on, those three APIs are asked twice.
+
 Not done yet: search URL templates for the 89 search pages and 118 refused-scripts sites that have none
 (`manual` with that reason), a bulk-file connector (55 bulk-only sites), a browser for JavaScript-only pages.

@@ -35,10 +35,19 @@ import re
 import urllib.parse
 from pathlib import Path
 
+import sys
+
 import sec_http as sec
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # repo root: registry/
+import registry  # noqa: E402
+
+# Every SEC address and setting comes from registry/sources.json (source "sec", dataset "filings"); main() reads it.
+# These module values are only the fallbacks the tests see when they import this file without running it.
 EFTS = "https://efts.sec.gov/LATEST/search-index"
 CAP = 10000                                          # EFTS returns at most 10,000 hits per query; longer ranges are split
+FILE_URL = "https://www.sec.gov/Archives/edgar/data/{cik}/{accession_nodash}/{file}"
+INDEX_URL = "https://www.sec.gov/Archives/edgar/data/{cik}/{accession_nodash}/{accession}-index.html"
 
 
 def search(term: str, s: dt.date, e: dt.date, hits: dict, cik: str = "", label: str = "") -> int:
@@ -125,13 +134,24 @@ def main() -> None:
     ap.add_argument("--config", default="", help="default: pipeline/config/<company>.json")
     ap.add_argument("--term", action="append", default=[], help="extra search phrase (repeatable)")
     ap.add_argument("--only-terms", action="store_true", help="search only the --term phrases, not the config name and aliases")
-    ap.add_argument("--skip-forms", default="NPORT-P,NPORT-P/A", help="comma list of forms whose XML is listed but not downloaded ('' = none)")
+    ap.add_argument("--skip-forms", default=None, help="comma list of forms whose XML is listed but not downloaded ('' = none); default: registry skip_forms")
     ap.add_argument("--dumps", default=str(sec.px.DUMPS))
-    ap.add_argument("--start", default="2001-01-01", help="first filing date searched (full-text search starts in 2001)")
+    ap.add_argument("--start", default=None, help="first filing date searched (full-text search starts in 2001); default: registry start")
     ap.add_argument("--list-only", action="store_true", help="write the hit list, download nothing")
     ap.add_argument("--no-short-names", action="store_true", help="skip the second pass (each filer's own short name for the company)")
     ap.add_argument("--keep-own-form-d", action="store_true", help="also download the company's own Form D notices (default: left out; the Form D sheets come from the database)")
     a = ap.parse_args()
+    global EFTS, CAP, FILE_URL, INDEX_URL
+    reg = registry.dataset("sec", "filings")             # registry/sources.json: what to fetch and from where
+    EFTS, CAP, FILE_URL, INDEX_URL = reg["search_url"], int(reg.get("search_cap", CAP)), reg["file_url"], reg["index_url"]
+    if a.skip_forms is None:
+        a.skip_forms = ",".join(reg.get("skip_forms", []))
+    if a.start is None:
+        a.start = reg.get("start", "2001-01-01")
+    if not reg.get("short_names", True):
+        a.no_short_names = True
+    if not reg.get("leave_out_own_form_d", True):
+        a.keep_own_form_d = True
     sec.user_agent()
     terms = list(a.term)
     if not a.only_terms:
@@ -162,17 +182,21 @@ def main() -> None:
             return None, False                           # the form's structured XML (N-PORT: nport.py reads it); its HTML documents are read as filings
         if own_form_d(x["form"], x["cik"], own_cik):
             return None, False                           # the company's own Form D notice: in the Form D sheets from the database
-        acc, base = x["accession"], f"https://www.sec.gov/Archives/edgar/data/{int(x['cik'])}/{x['accession'].replace('-', '')}"
+        acc = x["accession"]
+        parts = {"cik": int(x["cik"]), "accession": acc, "accession_nodash": acc.replace("-", ""), "file": x["file"]}
+        url, index = FILE_URL.format(**parts), INDEX_URL.format(**parts)
         rel = f"{x['form'].replace('/', '-')}/{acc}_{x['file']}"
         path, status, now = dest / rel, "ok", False
-        if not path.exists() and not a.list_only:
-            r = sec.get(f"{base}/{x['file']}")
+        # unique key = accession + file name (registry unique_key, refresh "never"): a filed document never changes, so a
+        # file already on disk and not empty is not fetched again
+        if not (path.exists() and path.stat().st_size > 0) and not a.list_only:
+            r = sec.get(url)
             if r is not None and r.status_code == 200 and r.content:
                 sec.write_atomic(path, r.content)
                 now = True
             else:
                 status = f"HTTP {getattr(r, 'status_code', 'none')}"
-        return [rel, x["form"], x["file_date"], acc, x["filer"], f"{base}/{x['file']}", f"{base}/{acc}-index.html", status], now
+        return [rel, x["form"], x["file_date"], acc, x["filer"], url, index, status], now
 
     defs, got_first = {}, 0
     if not a.no_short_names and not a.list_only:

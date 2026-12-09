@@ -6,6 +6,10 @@ pipeline's DOL row files with company = config employee_company; rows of other c
     python tools/dol_rows.py kalshi --bulk <dir with F_5500_<y>_Latest.zip, F_5500_SF_<y>_Latest.zip> [--raw DIR]
 
 Bulk files: https://www.askebsa.dol.gov/FOIA%20Files/<year>/Latest/F_5500[_SF]_<year>_Latest.zip
+
+Note (govsources): `python -m govsources run <company> --sources dol/form5500` downloads these same ZIPs into
+<PX_WORK>/gov_bulk/dol/ and keeps the company's rows by EIN (govsources/README.md). This script still feeds
+pipeline/sources/records.py; moving that input to govsources is a later step.
 """
 import argparse
 import csv

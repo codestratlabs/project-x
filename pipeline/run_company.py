@@ -22,6 +22,9 @@ Steps
   6. Form D (db)     sources/formd_db.py --cached: the same database rows added to the workbook as three sheets
                      (in_FORMD_filings, in_FORMD_offerings, in_FORMD_people). --skip-formd-db skips steps 1b and 6 and
                      keeps the local Form D DuckDB (--formd-db); a database failure is a warning. N-PORT is unchanged.
+Optional (--gov-sources)
+  govsources         python -m govsources run <company>: DOL Form 5500, SBIR awards, SEC IAPD by identifier, configured in
+                     govsources/sources.json; writes only <PX_WORK>/out/<company>/govsources/ (not yet in the workbook)
 In parallel with steps 1-6 (not a step after them)
   Gov portals        govportal/ (its own package, never imported here) starts in the background before step 1, with
                      the same JSON, and runs alongside steps 1-6: it searches the government websites of the company's
@@ -74,6 +77,8 @@ def main() -> int:
     ap.add_argument("--skip-gov-portals", action="store_true", help="never run the government-portal step")
     ap.add_argument("--card", default="", help="company card workbook for the government-portal step (country of the company)")
     ap.add_argument("--gov-timeout", type=int, default=1800, help="seconds to wait for govportal after step 6")
+    ap.add_argument("--gov-sources", action="store_true", help="also run govsources (DOL, SBIR, SEC IAPD by identifier; "
+                    "its own package and outputs, see govsources/README.md); a failure is a warning")
     ap.add_argument("--workers", default="2")
     a = ap.parse_args()
     co = a.company
@@ -98,6 +103,10 @@ def main() -> int:
         sys.exit(f"no downloaded filings: {px.DUMPS / (co + '_manifest.csv')}")
     print(f"{co}: dump folders {', '.join(folders)}; work folder {px.WORK}", flush=True)
     gov = start_govportal(a, co)                        # Gov portals runs beside steps 1-6, not after them
+    if a.gov_sources:                                   # govsources: separate package, own outputs in <PX_WORK>/out/<co>/govsources/
+        print(f"== govsources run {co}", flush=True)
+        if subprocess.run([sys.executable, "-m", "govsources", "run", co], cwd=str(px.REPO)).returncode:
+            print("WARNING: govsources finished with an error; see its manifest.csv", flush=True)
 
     if not a.skip_records:
         run("sources/records.py", co, "--cik", a.cik, "--formd-db", a.formd_db)
