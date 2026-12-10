@@ -6,6 +6,7 @@
  "name": "Arize AI",
  "company": {
   "cik": "0001803829",
+  "uei": "ZJELG4MBDA87",
   "ein": "844221839",
   "match": "ARIZE",
   "name_regex": "\\barize\\b",

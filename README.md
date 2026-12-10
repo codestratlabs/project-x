@@ -12,7 +12,8 @@ source and a link that opens the filing at that text.
 
 ```
 tools/                          getting the data (SEC client: User-Agent, 5 requests/s, retries)
-  download_filings.py           EDGAR full-text search on the config's names -> dumps/<company>/ + manifest
+  download_sources.py           step 0 in one command: every source in registry/sources.json (SEC filings + government sources)
+  download_filings.py           EDGAR full-text search on the config's names -> dumps/<company>/ + manifest (addresses from the registry)
   build_formd_db.py             the company's own Form D notices -> input/formd/formd.duckdb
   make_companies_file.py        pipeline/config/<company>.json -> company-finder's companies file
   sec_http.py                   shared SEC access
@@ -41,6 +42,9 @@ pipeline/
     locate_mentions.py          printed page and highlight link of each indirect mention
   pages.py                      printed page numbers (shared by locate.py and locate_mentions.py)
   findings_excel.py             the findings workbook
+registry/sources.json           the source registry: every URL/API the pipeline downloads from, how a file is recognised (unique_key)
+                                and when it is fetched again (refresh); read by tools/download_filings.py and govsources (registry/README.md)
+govsources/                     DOL, SBIR, SEC IAPD ... read by identifier (EIN, UEI, CRD) as listed in the registry (govsources/README.md)
 govportal/                      government websites of the company's countries searched for the company; isolated
                                 (never imported by pipeline/), off unless switched on: see govportal/README.md
 ```

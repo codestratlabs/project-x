@@ -6,6 +6,8 @@
  "name": "Lungpacer",
  "company": {
   "cik": "0001708893",
+  "ein": "472999913",
+  "uei": "EM2BL19AALM8",
   "match": "LUNGPACER",
   "name_regex": "lungpacer",
   "aliases": [

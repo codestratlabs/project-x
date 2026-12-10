@@ -6,6 +6,8 @@
  "name": "Horizon3 AI",
  "company": {
   "cik": "0001801975",
+  "ein": "843476659",
+  "uei": "X14HMBHR5XJ1",
   "match": "HORIZON3",
   "name_regex": "horizon ?3",
   "aliases": [
