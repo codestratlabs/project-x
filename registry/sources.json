@@ -6,7 +6,8 @@
   "retries": 4,
   "timeout_s": 120,
   "user_agent_env": "SEC_USER_AGENT",
-  "user_agent_default": "ProjectX-Research admin@example.com"
+  "user_agent_default": "ProjectX-Research admin@example.com",
+  "min_free_gb": 1.5
  },
  "sources": [
   {
@@ -60,7 +61,23 @@
      "kind": "bulk_table",
      "enabled": true,
      "years": [
-      2024
+      2009,
+      2010,
+      2011,
+      2012,
+      2013,
+      2014,
+      2015,
+      2016,
+      2017,
+      2018,
+      2019,
+      2020,
+      2021,
+      2022,
+      2023,
+      2024,
+      2025
      ],
      "files": [
       {
@@ -91,7 +108,110 @@
       "ACK_ID"
      ],
      "link": "https://www.dol.gov/agencies/ebsa/about-ebsa/our-activities/public-disclosure/foia/form-5500-datasets",
-     "note": "Matched by the plan sponsor's EIN only. EFAST2 search (efast.dol.gov) refuses scripts (403), so the bulk files are read instead.",
+     "note": "Matched by the plan sponsor's EIN only. EFAST2 search (efast.dol.gov) refuses scripts (403), so the bulk files are read instead. Files exist for plan years 2009 to 2025 (checked 2026-12-10): about 2.2 GB for both forms and all years (5500-SF 70 to 130 MB a year, 5500 22 to 49 MB); --years reads fewer.",
+     "runner": "govsources",
+     "unique_key": [
+      "file",
+      "year"
+     ],
+     "refresh": "if_changed"
+    },
+    {
+     "id": "schedule_h",
+     "title": "Form 5500 Schedule H (plan financial information: contributions, benefits paid, net assets)",
+     "kind": "bulk_table",
+     "enabled": true,
+     "years": [
+      2009,
+      2010,
+      2011,
+      2012,
+      2013,
+      2014,
+      2015,
+      2016,
+      2017,
+      2018,
+      2019,
+      2020,
+      2021,
+      2022,
+      2023,
+      2024,
+      2025
+     ],
+     "files": [
+      {
+       "label": "Schedule H",
+       "url": "https://www.askebsa.dol.gov/FOIA%20Files/{year}/Latest/F_SCH_H_{year}_Latest.zip",
+       "format": "zip_csv"
+      }
+     ],
+     "match": [
+      {
+       "by": "ein",
+       "columns": [
+        "SCH_H_EIN"
+       ]
+      }
+     ],
+     "record_id": [
+      "ACK_ID"
+     ],
+     "link": "https://www.dol.gov/agencies/ebsa/about-ebsa/our-activities/public-disclosure/foia/form-5500-datasets",
+     "note": "Matched by the plan sponsor's EIN (SCH_H_EIN); ACK_ID joins a row to its Form 5500 in dol/form5500, SCH_H_PN is the plan number. Filed by large plans only (5500-SF filers have no Schedule H). Column names are from DOL's published layout files (F_SCH_H_<year>_Latest_layout.txt, the same key columns in every year 2009 to 2025); NOT YET RUN against a data file (2026-12-10, no disk): confirm on the first run. About 250 MB for all years (12 to 15 MB a year).",
+     "runner": "govsources",
+     "unique_key": [
+      "file",
+      "year"
+     ],
+     "refresh": "if_changed"
+    },
+    {
+     "id": "schedule_a",
+     "title": "Form 5500 Schedule A (insurance contracts: carrier, persons covered, premiums, commissions)",
+     "kind": "bulk_table",
+     "enabled": true,
+     "years": [
+      2009,
+      2010,
+      2011,
+      2012,
+      2013,
+      2014,
+      2015,
+      2016,
+      2017,
+      2018,
+      2019,
+      2020,
+      2021,
+      2022,
+      2023,
+      2024,
+      2025
+     ],
+     "files": [
+      {
+       "label": "Schedule A",
+       "url": "https://www.askebsa.dol.gov/FOIA%20Files/{year}/Latest/F_SCH_A_{year}_Latest.zip",
+       "format": "zip_csv"
+      }
+     ],
+     "match": [
+      {
+       "by": "ein",
+       "columns": [
+        "SCH_A_EIN"
+       ]
+      }
+     ],
+     "record_id": [
+      "ACK_ID",
+      "FORM_ID"
+     ],
+     "link": "https://www.dol.gov/agencies/ebsa/about-ebsa/our-activities/public-disclosure/foia/form-5500-datasets",
+     "note": "Matched by the plan sponsor's EIN (SCH_A_EIN), one row per insurance contract; ACK_ID joins a row to its Form 5500 in dol/form5500, SCH_A_PLAN_NUM is the plan number, INS_CARRIER_NAME the carrier. Column names are from DOL's published layout files (F_SCH_A_<year>_Latest_layout.txt, the same 91 columns in every year 2009 to 2025); NOT YET RUN against a data file (2026-12-10, no disk): confirm on the first run. About 290 MB for all years (14 to 18 MB a year).",
      "runner": "govsources",
      "unique_key": [
       "file",
@@ -274,6 +394,572 @@
       "request"
      ],
      "refresh": "days:7"
+    }
+   ]
+  },
+  {
+   "id": "usaspending",
+   "title": "USAspending.gov (federal awards, U.S. Treasury)",
+   "enabled": true,
+   "datasets": [
+    {
+     "id": "awards",
+     "title": "Federal awards to the company as prime recipient (contracts, IDVs, grants, direct payments, loans, other)",
+     "kind": "rest_search",
+     "enabled": true,
+     "terms_from": [
+      "uei",
+      "names"
+     ],
+     "search_common": {
+      "url": "https://api.usaspending.gov/api/v2/search/spending_by_award/",
+      "method": "POST",
+      "body": {
+       "filters": {
+        "recipient_search_text": [
+         "{term}"
+        ],
+        "award_type_codes": "{award_type_codes}",
+        "time_period": [
+         {
+          "start_date": "2007-10-01",
+          "end_date": "2099-12-31"
+         }
+        ]
+       },
+       "fields": [
+        "Award ID",
+        "Recipient Name",
+        "Recipient UEI",
+        "recipient_id",
+        "Awarding Agency",
+        "Awarding Sub Agency",
+        "Funding Agency",
+        "Award Type",
+        "Contract Award Type",
+        "Award Amount",
+        "Total Outlays",
+        "Loan Value",
+        "Subsidy Cost",
+        "Start Date",
+        "End Date",
+        "Base Obligation Date",
+        "Last Modified Date",
+        "Description",
+        "NAICS",
+        "PSC",
+        "Recipient Location",
+        "generated_internal_id"
+       ],
+       "page": "{page}",
+       "limit": 100,
+       "sort": "Award ID",
+       "order": "desc"
+      },
+      "paging": {
+       "next": "page_metadata.hasNext",
+       "max_pages": 20
+      },
+      "items": "results",
+      "id": "Award ID",
+      "link_id": "generated_internal_id",
+      "name": [
+       "Recipient Name"
+      ],
+      "columns": [
+       "Award ID",
+       "Recipient Name",
+       "Recipient UEI",
+       "recipient_id",
+       "Awarding Agency",
+       "Awarding Sub Agency",
+       "Funding Agency",
+       "Award Type",
+       "Contract Award Type",
+       "Award Amount",
+       "Total Outlays",
+       "Loan Value",
+       "Subsidy Cost",
+       "Start Date",
+       "End Date",
+       "Base Obligation Date",
+       "Last Modified Date",
+       "Description",
+       "generated_internal_id"
+      ]
+     },
+     "search": [
+      {
+       "label": "contracts",
+       "vars": {
+        "award_type_codes": [
+         "A",
+         "B",
+         "C",
+         "D"
+        ]
+       }
+      },
+      {
+       "label": "IDVs",
+       "vars": {
+        "award_type_codes": [
+         "IDV_A",
+         "IDV_B",
+         "IDV_B_A",
+         "IDV_B_B",
+         "IDV_B_C",
+         "IDV_C",
+         "IDV_D",
+         "IDV_E"
+        ]
+       }
+      },
+      {
+       "label": "grants",
+       "vars": {
+        "award_type_codes": [
+         "02",
+         "03",
+         "04",
+         "05"
+        ]
+       }
+      },
+      {
+       "label": "direct payments",
+       "vars": {
+        "award_type_codes": [
+         "06",
+         "10"
+        ]
+       }
+      },
+      {
+       "label": "loans",
+       "vars": {
+        "award_type_codes": [
+         "07",
+         "08"
+        ]
+       }
+      },
+      {
+       "label": "other",
+       "vars": {
+        "award_type_codes": [
+         "09",
+         "11",
+         "-1"
+        ]
+       }
+      }
+     ],
+     "match": [
+      {
+       "by": "uei",
+       "field": "Recipient UEI"
+      },
+      {
+       "by": "name"
+      }
+     ],
+     "detail": {
+      "url": "https://api.usaspending.gov/api/v2/recipient/{id}/",
+      "id": "recipient_id"
+     },
+     "link": "https://www.usaspending.gov/award/{id}",
+     "note": "Public API, no key. Searched by the company's UEI (when the config has one) and by every company name, once per award-type group (the API refuses mixed groups). A hit whose Recipient UEI is the config's UEI is an identifier match; any other hit is kept only when the recipient name fits company.name_regex, as a name match to review (the text search also returns look-alike names, which are dropped). The search reaches back to 2007-10-01 only (API limit) and covers prime awards, not sub-awards. detail = the recipient profile (address, parent, totals) of every kept recipient.",
+     "runner": "govsources",
+     "unique_key": [
+      "request"
+     ],
+     "refresh": "days:7"
+    },
+    {
+     "id": "subawards",
+     "title": "Sub-awards to the company under another recipient's prime award (sub-contracts, sub-grants)",
+     "kind": "rest_search",
+     "enabled": true,
+     "terms_from": [
+      "uei",
+      "names"
+     ],
+     "search_common": {
+      "url": "https://api.usaspending.gov/api/v2/search/spending_by_award/",
+      "method": "POST",
+      "body": {
+       "subawards": true,
+       "filters": {
+        "recipient_search_text": [
+         "{term}"
+        ],
+        "award_type_codes": "{award_type_codes}",
+        "time_period": [
+         {
+          "start_date": "2007-10-01",
+          "end_date": "2099-12-31"
+         }
+        ]
+       },
+       "fields": [
+        "Sub-Award ID",
+        "Sub-Awardee Name",
+        "Sub-Recipient UEI",
+        "Sub-Award Date",
+        "Sub-Award Amount",
+        "Sub-Award Type",
+        "Sub-Award Description",
+        "Prime Award ID",
+        "Prime Recipient Name",
+        "Prime Award Recipient UEI",
+        "Awarding Agency",
+        "Awarding Sub Agency",
+        "NAICS",
+        "PSC",
+        "Sub-Recipient Location",
+        "prime_award_generated_internal_id"
+       ],
+       "page": "{page}",
+       "limit": 100,
+       "sort": "Sub-Award ID",
+       "order": "desc"
+      },
+      "paging": {
+       "next": "page_metadata.hasNext",
+       "max_pages": 20
+      },
+      "items": "results",
+      "id": "Sub-Award ID",
+      "link_id": "prime_award_generated_internal_id",
+      "name": [
+       "Sub-Awardee Name"
+      ],
+      "columns": [
+       "Sub-Award ID",
+       "Sub-Awardee Name",
+       "Sub-Recipient UEI",
+       "Sub-Award Date",
+       "Sub-Award Amount",
+       "Sub-Award Type",
+       "Sub-Award Description",
+       "Prime Award ID",
+       "Prime Recipient Name",
+       "Prime Award Recipient UEI",
+       "Awarding Agency",
+       "Awarding Sub Agency",
+       "prime_award_generated_internal_id"
+      ]
+     },
+     "search": [
+      {
+       "label": "sub-contracts",
+       "vars": {
+        "award_type_codes": [
+         "A",
+         "B",
+         "C",
+         "D"
+        ]
+       }
+      },
+      {
+       "label": "sub-contracts under IDVs",
+       "vars": {
+        "award_type_codes": [
+         "IDV_A",
+         "IDV_B",
+         "IDV_B_A",
+         "IDV_B_B",
+         "IDV_B_C",
+         "IDV_C",
+         "IDV_D",
+         "IDV_E"
+        ]
+       }
+      },
+      {
+       "label": "sub-grants",
+       "vars": {
+        "award_type_codes": [
+         "02",
+         "03",
+         "04",
+         "05"
+        ]
+       }
+      }
+     ],
+     "match": [
+      {
+       "by": "uei",
+       "field": "Sub-Recipient UEI"
+      },
+      {
+       "by": "name"
+      }
+     ],
+     "link": "https://www.usaspending.gov/award/{id}",
+     "note": "The same award search with \"subawards\": true: the hits are sub-awards and the term is compared with the sub-recipient (UEI or name). A sub-award whose Sub-Recipient UEI is the config's UEI is an identifier match; else the sub-awardee name must fit company.name_regex (name match to review). The record id is the sub-award id; _link is the page of the prime award it sits under (a sub-award has no page of its own). A company can have sub-awards and no prime award at all.",
+     "runner": "govsources",
+     "unique_key": [
+      "request"
+     ],
+     "refresh": "days:7"
+    },
+    {
+     "id": "mentions",
+     "title": "Awards to OTHER recipients whose record names the company (keyword search; e.g. resellers)",
+     "kind": "rest_search",
+     "enabled": true,
+     "terms_from": [
+      "names"
+     ],
+     "search_common": {
+      "url": "https://api.usaspending.gov/api/v2/search/spending_by_award/",
+      "method": "POST",
+      "body": {
+       "filters": {
+        "keywords": [
+         "{term}"
+        ],
+        "award_type_codes": "{award_type_codes}",
+        "time_period": [
+         {
+          "start_date": "2007-10-01",
+          "end_date": "2099-12-31"
+         }
+        ]
+       },
+       "fields": [
+        "Award ID",
+        "Recipient Name",
+        "Recipient UEI",
+        "recipient_id",
+        "Awarding Agency",
+        "Awarding Sub Agency",
+        "Funding Agency",
+        "Award Type",
+        "Contract Award Type",
+        "Award Amount",
+        "Total Outlays",
+        "Loan Value",
+        "Subsidy Cost",
+        "Start Date",
+        "End Date",
+        "Base Obligation Date",
+        "Last Modified Date",
+        "Description",
+        "NAICS",
+        "PSC",
+        "Recipient Location",
+        "generated_internal_id"
+       ],
+       "page": "{page}",
+       "limit": 100,
+       "sort": "Award ID",
+       "order": "desc"
+      },
+      "paging": {
+       "next": "page_metadata.hasNext",
+       "max_pages": 20
+      },
+      "items": "results",
+      "id": "Award ID",
+      "link_id": "generated_internal_id",
+      "name": [
+       "Recipient Name"
+      ],
+      "columns": [
+       "Award ID",
+       "Recipient Name",
+       "Recipient UEI",
+       "recipient_id",
+       "Awarding Agency",
+       "Awarding Sub Agency",
+       "Funding Agency",
+       "Award Type",
+       "Contract Award Type",
+       "Award Amount",
+       "Total Outlays",
+       "Loan Value",
+       "Subsidy Cost",
+       "Start Date",
+       "End Date",
+       "Base Obligation Date",
+       "Last Modified Date",
+       "Description",
+       "generated_internal_id"
+      ]
+     },
+     "search": [
+      {
+       "label": "contracts",
+       "vars": {
+        "award_type_codes": [
+         "A",
+         "B",
+         "C",
+         "D"
+        ]
+       }
+      },
+      {
+       "label": "IDVs",
+       "vars": {
+        "award_type_codes": [
+         "IDV_A",
+         "IDV_B",
+         "IDV_B_A",
+         "IDV_B_B",
+         "IDV_B_C",
+         "IDV_C",
+         "IDV_D",
+         "IDV_E"
+        ]
+       }
+      },
+      {
+       "label": "grants",
+       "vars": {
+        "award_type_codes": [
+         "02",
+         "03",
+         "04",
+         "05"
+        ]
+       }
+      },
+      {
+       "label": "direct payments",
+       "vars": {
+        "award_type_codes": [
+         "06",
+         "10"
+        ]
+       }
+      },
+      {
+       "label": "loans",
+       "vars": {
+        "award_type_codes": [
+         "07",
+         "08"
+        ]
+       }
+      },
+      {
+       "label": "other",
+       "vars": {
+        "award_type_codes": [
+         "09",
+         "11",
+         "-1"
+        ]
+       }
+      }
+     ],
+     "match": [
+      {
+       "by": "uei",
+       "field": "Recipient UEI"
+      },
+      {
+       "by": "name"
+      },
+      {
+       "by": "term",
+       "fields": [
+        "Description"
+       ],
+       "skip_own": true,
+       "label": "mention (review): award text names the company, recipient is another party"
+      }
+     ],
+     "link": "https://www.usaspending.gov/award/{id}",
+     "note": "Not awards to the company. The API's \"keywords\" filter finds awards whose record contains a company name; a hit is kept only when its Description fits company.name_regex (the keyword search is loose and also looks at fields the answer does not return), and never when the recipient is the company itself (UEI or name): those are in usaspending/awards. Every row is labelled a mention to review: the money went to the recipient named in the row (often a reseller), not to the company. Searched by every company name, once per award-type group, pages of 100 up to paging.max_pages.",
+     "runner": "govsources",
+     "unique_key": [
+      "request"
+     ],
+     "refresh": "days:7"
+    }
+   ]
+  },
+  {
+   "id": "uscis",
+   "title": "U.S. Citizenship and Immigration Services",
+   "enabled": true,
+   "datasets": [
+    {
+     "id": "h1b_employers",
+     "title": "H-1B Employer Data Hub (approvals and denials per employer and fiscal year)",
+     "kind": "bulk_table",
+     "enabled": true,
+     "years": [
+      2009,
+      2010,
+      2011,
+      2012,
+      2013,
+      2014,
+      2015,
+      2016,
+      2017,
+      2018,
+      2019,
+      2020,
+      2021,
+      2022,
+      2023
+     ],
+     "files": [
+      {
+       "label": "H-1B Employer Data Hub",
+       "url": "https://www.uscis.gov/sites/default/files/document/data/h1b_datahubexport-{year}.csv",
+       "format": "csv",
+       "encoding": "utf-8-sig"
+      }
+     ],
+     "match": [
+      {
+       "by": "ein_last4",
+       "columns": [
+        "Tax ID"
+       ],
+       "name_columns": [
+        "Employer",
+        "Employer (Petitioner) Name"
+       ]
+      },
+      {
+       "by": "name",
+       "columns": [
+        "Employer",
+        "Employer (Petitioner) Name"
+       ]
+      }
+     ],
+     "name_columns": [
+      "Employer",
+      "Employer (Petitioner) Name"
+     ],
+     "record_id": [
+      "Fiscal Year",
+      "Tax ID",
+      "NAICS",
+      "State",
+      "City",
+      "ZIP"
+     ],
+     "link": "https://www.uscis.gov/tools/reports-and-studies/h-1b-employer-data-hub",
+     "note": "One CSV per fiscal year, 2009 to 2023 (the files page is archived; no file exists for 2024 or later: those years are only in the interactive Data Hub, which has no file URL). The file has the employer name and the last 4 digits of the tax ID only, so a row is an identifier match (ein last 4 + name) when the name fits and the 4 digits are the end of one of the company's EINs; a name alone is a name match to review. The count columns are named 'Initial Approvals' ... up to 2019 and 'Initial Approval' ... from 2020: both are kept as filed. A row has no id of its own: the record id is fiscal year / tax ID / NAICS / state / city / ZIP.",
+     "runner": "govsources",
+     "unique_key": [
+      "file",
+      "year"
+     ],
+     "refresh": "if_changed"
     }
    ]
   }

@@ -2,7 +2,8 @@
 <PX_GOV_BULK>/<source>/ and shared by every company; it is fetched again only as the dataset's "refresh" says
 (registry/sources.json): never | if_changed (the server's ETag / Last-Modified / size differ from <file>.meta.json) | days:N.
 Then it is read as a stream (no size limit) and a
-row is kept when a match rule fits (identifier first, else name). Every kept row keeps its columns as filed, plus:
+row is kept when a match rule fits (identifier first, else the last 4 digits of the tax ID together with the name, else
+the name alone). Every kept row keeps its columns as filed, plus:
 _matched_by, _matched_value, _record_id, _file, _year, _link."""
 from __future__ import annotations
 
@@ -83,7 +84,7 @@ def run(source: dict, dataset: dict, ident: dict, ctx: dict) -> list[dict]:
     sid, did, man, http = source["id"], dataset["id"], ctx["manifest"], ctx["http"]
     rx = re.compile(ident["name_regex"], re.I)
     rules = dataset.get("match", [])
-    needed = {m["by"] for m in rules} & {"ein", "uei", "crd"}
+    needed = core.needed_ids(rules)
     if needed and not any(ident[b] for b in needed) and not any(m["by"] == "name" for m in rules):
         man.add(source=sid, dataset=did, what="(not run)", status="needs id",
                 note=f"the company config has no {' or '.join(sorted(needed))}")
@@ -103,13 +104,14 @@ def run(source: dict, dataset: dict, ident: dict, ctx: dict) -> list[dict]:
             if meta and not mf.exists():                 # first check of a copy made by hand: keep the server's headers for next time
                 mf.write_text(json.dumps({**meta, "url": url, "fetched_at": "", "note": "headers recorded at first check"}, indent=1), encoding="utf-8")
         else:
-            st = http.download(url, dest)
+            meta = meta or server_meta(http, url)
+            full = core.no_room(dest.parent, int(meta.get("size") or 0), ctx.get("defaults", {}))
+            st = 0 if full else http.download(url, dest)
             if st != 200:
-                man.add(source=sid, dataset=did, what=what, url=url, status=f"HTTP {st}", note=f"download failed ({why})")
+                man.add(source=sid, dataset=did, what=what, url=url, status="no space" if full else f"HTTP {st}", note=full or f"download failed ({why})")
                 if not dest.exists():
                     continue
             else:
-                meta = meta or server_meta(http, url)
                 man.add(source=sid, dataset=did, what=what, url=url, status="downloaded", path=dest, note=why)
                 meta.update({"url": url, "fetched_at": core.now(), "sha256": man.rows[-1]["sha256"]})
                 dest.with_name(dest.name + ".meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")

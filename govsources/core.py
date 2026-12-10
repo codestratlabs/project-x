@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -85,8 +86,24 @@ def ident_value(by: str, v) -> str:
     return digits(v) if by in ("ein", "crd") else str(v or "").strip().upper()
 
 
+IDENT_OF = {"ein": "ein", "uei": "uei", "crd": "crd", "ein_last4": "ein"}   # match kind -> the identifier it needs in the company config
+LAST4 = "id match: ein last 4 + name"                   # weaker than a full EIN: 4 digits alone fit many employers, so the name must fit too
+
+
+def needed_ids(rules: list[dict]) -> set[str]:
+    """The identifiers (ein, uei, crd) a dataset's match rules use."""
+    return {IDENT_OF[m["by"]] for m in rules if m["by"] in IDENT_OF}
+
+
+def first_value(row: dict, columns: list[str]) -> str:
+    """The first filled column of a list of candidates (a column can be named differently from one year's file to the next)."""
+    return next((str(row[c]) for c in columns if row.get(c) not in (None, "")), "")
+
+
 def match_row(row: dict, rules: list[dict], ident: dict, name_rx: re.Pattern) -> tuple[str, str]:
-    """('id match: ein', value) or ('name match (review)', value) or ('', ''). Identifier rules come first."""
+    """('id match: ein', value) or ('id match: ein last 4 + name', value) or ('name match (review)', value) or ('', '').
+    Identifier rules come first; then ein_last4 (the file has only the last 4 digits of the tax ID: kept as an identifier
+    match only when the name fits too); a name alone is a review match."""
     for m in rules:
         by = m["by"]
         if by in ("ein", "uei", "crd"):
@@ -94,6 +111,11 @@ def match_row(row: dict, rules: list[dict], ident: dict, name_rx: re.Pattern) ->
                 v = ident_value(by, row.get(col))
                 if v and v in ident[by]:
                     return f"id match: {by}", v
+    for m in rules:
+        if m["by"] == "ein_last4":
+            v, name = digits(first_value(row, m.get("columns", []))), first_value(row, m.get("name_columns", []))
+            if v and name and v.zfill(4)[-4:] in {e[-4:] for e in ident["ein"]} and name_rx.search(name):
+                return LAST4, f"{v.zfill(4)[-4:]} + {name}"
     for m in rules:
         if m["by"] == "name":
             for col in m.get("columns", []):
@@ -146,19 +168,77 @@ class Http:
             return r                                     # 403 and other answers are returned, never worked around
         raise RuntimeError(f"no answer after {self.retries} tries: {url} ({err})")
 
+    def post(self, url: str, body: dict, headers: dict | None = None) -> requests.Response:
+        """A JSON body sent with POST (search APIs that take their filters in the body); same waits and retries as get."""
+        err = None
+        for k in range(self.retries):
+            self._wait()
+            try:
+                r = self.s.post(url, json=body, headers=headers or {}, timeout=self.timeout)
+            except requests.RequestException as e:
+                err = e
+                time.sleep(2 * (k + 1))
+                continue
+            if r.status_code in (429, 500, 502, 503, 504):
+                time.sleep(2 * (k + 1))
+                continue
+            return r
+        raise RuntimeError(f"no answer after {self.retries} tries: POST {url} ({err})")
+
     def download(self, url: str, dest: Path) -> int:
-        """Stream a (large) file to dest; returns the HTTP status."""
+        """Stream a (large) file to dest; returns the HTTP status. A connection that breaks in the middle is continued from
+        the bytes already written (Range + If-Range with the server's ETag / Last-Modified, so a file that changed
+        meanwhile starts again); it gives up after `retries` breaks in a row that did not get further than before. The
+        finished size is compared with the size the server announced."""
         dest.parent.mkdir(parents=True, exist_ok=True)
-        self._wait()
-        with self.s.get(url, stream=True, timeout=max(self.timeout, 600)) as r:
-            if r.status_code != 200:
-                return r.status_code
-            tmp = dest.with_name(dest.name + ".part")
-            with open(tmp, "wb") as f:
-                for chunk in r.iter_content(1 << 20):
-                    f.write(chunk)
-            tmp.replace(dest)
-            return 200
+        tmp = dest.with_name(dest.name + ".part")
+        tmp.unlink(missing_ok=True)                      # a part left by an earlier run has no validator: start again
+        validator, total, idle, best, err = "", 0, 0, 0, None
+        while idle < self.retries:
+            have = tmp.stat().st_size if tmp.exists() else 0
+            if total and have >= total:
+                break                                    # every byte was already there when the connection broke
+            h = {"Accept-Encoding": "identity"}          # bytes as stored on the server, so sizes and ranges are exact
+            if have and validator:
+                h.update({"Range": f"bytes={have}-", "If-Range": validator})
+            self._wait()
+            try:
+                with self.s.get(url, stream=True, timeout=max(self.timeout, 600), headers=h) as r:
+                    if r.status_code not in (200, 206):
+                        tmp.unlink(missing_ok=True)
+                        return r.status_code
+                    if r.status_code == 200:             # the whole file (first try, or the server does not continue)
+                        packed = bool(r.headers.get("Content-Encoding", "").replace("identity", ""))   # then no size check, no continuing
+                        total = 0 if packed else int(r.headers.get("Content-Length") or 0)
+                        etag = r.headers.get("ETag", "")
+                        validator = "" if packed else (etag if etag and not etag.startswith("W/") else r.headers.get("Last-Modified", ""))
+                    with open(tmp, "ab" if r.status_code == 206 else "wb") as f:
+                        for chunk in r.iter_content(1 << 18):
+                            f.write(chunk)
+                if not total or tmp.stat().st_size >= total:
+                    break
+                err = "the connection closed early"
+            except (requests.RequestException, OSError) as e:   # a broken connection (reset, TLS record error ...)
+                err = e
+            size = tmp.stat().st_size if tmp.exists() else 0
+            idle, best = (0, size) if size > best else (idle + 1, best)
+            time.sleep(min(2 * (idle + 1), 30))
+        else:
+            raise RuntimeError(f"download broke {self.retries} times in a row without getting further ({best} bytes): {url} ({err})")
+        if total and tmp.stat().st_size != total:
+            raise RuntimeError(f"download is {tmp.stat().st_size} bytes, the server announced {total}: {url}")
+        tmp.replace(dest)
+        return 200
+
+
+def no_room(folder: Path, size: int, defaults: dict) -> str:
+    """'' when a file of this size can be downloaded into folder, else why not: the disk must keep
+    defaults.min_free_gb free afterwards (a run never fills the disk; the file is reported and skipped)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    free, keep = shutil.disk_usage(folder).free, float(defaults.get("min_free_gb", 0)) * 2**30
+    if free - size >= keep:
+        return ""
+    return f"not downloaded: {size / 2**20:.0f} MB to fetch, {free / 2**30:.1f} GB free, {keep / 2**30:.1f} GB must stay free (defaults.min_free_gb)"
 
 
 # ------------------------------------------------------------------ outputs

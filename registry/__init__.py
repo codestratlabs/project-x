@@ -13,7 +13,8 @@ from pathlib import Path
 
 FILE = Path(os.environ.get("PX_SOURCES", Path(__file__).resolve().parent / "sources.json"))
 KINDS = {"sec_fulltext", "bulk_table", "rest_search"}
-MATCH_BY = {"ein", "uei", "crd", "name", "term"}
+MATCH_BY = {"ein", "uei", "crd", "ein_last4", "name", "term"}   # ein_last4: last 4 digits of the tax ID + the name (bulk files without a full EIN)
+TERMS_FROM = {"names", "key_people", "uei", "ein", "crd"}        # what a rest_search asks the API for (one or a list)
 REFRESH = ("never", "if_changed", "days:")
 
 
@@ -68,10 +69,32 @@ def check(cfg: dict) -> list[str]:
                     out.append(f"{where}: match.by must be one of {sorted(MATCH_BY)}")
                 if d.get("kind") == "bulk_table" and m.get("by") != "term" and not m.get("columns"):
                     out.append(f"{where}: a bulk_table match needs columns")
+                if m.get("by") == "term" and m.get("skip_own") and not any(x.get("by") not in ("term", None) for x in d.get("match", [])):
+                    out.append(f"{where}: skip_own needs an identifier or name rule that recognises the company's own records")
+                if m.get("by") == "ein_last4" and not (d.get("kind") == "bulk_table" and m.get("name_columns")):
+                    out.append(f"{where}: an ein_last4 match is for a bulk_table and needs name_columns (4 digits alone are not an identifier)")
             if d.get("kind") == "bulk_table" and not d.get("files"):
                 out.append(f"{where}: bulk_table needs files")
             if d.get("kind") == "rest_search" and not d.get("search"):
                 out.append(f"{where}: rest_search needs search")
+            if d.get("kind") == "rest_search":
+                terms = d.get("terms_from") or "names"
+                if set(terms if isinstance(terms, list) else [terms]) - TERMS_FROM:
+                    out.append(f"{where}: terms_from must be among {sorted(TERMS_FROM)}")
+                for sp in d.get("search", []):
+                    sp = {**d.get("search_common", {}), **sp}          # settings shared by every search of the dataset
+                    w = f"{where} search {sp.get('label')!r}"
+                    missing = [k for k in ("label", "url", "items", "id") if not sp.get(k)]
+                    if missing:
+                        out.append(f"{w}: {', '.join(missing)} missing")
+                    if sp.get("method", "GET").upper() not in ("GET", "POST"):
+                        out.append(f"{w}: method must be GET or POST")
+                    if sp.get("method", "GET").upper() == "POST" and not isinstance(sp.get("body"), dict):
+                        out.append(f"{w}: a POST search needs a body (the JSON template that is sent)")
+                    if "paging" in sp and not (isinstance(sp["paging"], dict) and sp["paging"].get("next")):
+                        out.append(f"{w}: paging needs next (where the answer says that another page exists)")
+                    elif "paging" in sp and "{page}" not in (sp.get("url", "") + json.dumps(sp.get("body", ""))):
+                        out.append(f"{w}: paging needs a {{page}} placeholder in the url or the body")
             if d.get("kind") == "sec_fulltext" and not (d.get("search_url") and d.get("file_url")):
                 out.append(f"{where}: sec_fulltext needs search_url and file_url")
     return out

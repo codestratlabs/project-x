@@ -20,19 +20,18 @@ from .connectors import KINDS
 
 def cmd_list(cfg):
     for s in cfg["sources"]:
-        print(f"{s['id']:10} {'on ' if s.get('enabled', True) else 'off'}  {s['title']}")
+        print(f"{s['id']:12} {'on ' if s.get('enabled', True) else 'off'}  {s['title']}")
         for d in s.get("datasets", []):
             key = f" needs {d['needs_key_env']}{' (set)' if core.env_value(d['needs_key_env']) else ' (not set)'}" if d.get("needs_key_env") else ""
             by = ", ".join(m["by"] for m in d.get("match", []))
-            print(f"   {d['id']:12} {'on ' if d.get('enabled', True) else 'off'}  {d['kind']:11} match: {by}{key}  | {d.get('title', '')}")
+            print(f"   {d['id']:14} {'on ' if d.get('enabled', True) else 'off'}  {d['kind']:11} match: {by}{key}  | {d.get('title', '')}")
 
 
 def cmd_check(cfg, co):
     ident = core.company(co)
     print(json.dumps({k: (sorted(v) if isinstance(v, set) else v) for k, v in ident.items()}, indent=1))
     for s, d in core.datasets(cfg):
-        need = [m["by"] for m in d.get("match", []) if m["by"] in ("ein", "uei", "crd")]
-        have = [b for b in need if ident[b]]
+        have = [m["by"] for m in d.get("match", []) if m["by"] in core.IDENT_OF and ident[core.IDENT_OF[m["by"]]]]
         state = "by identifier" if have else ("name only (review)" if any(m["by"] == "name" for m in d.get("match", [])) else "cannot run: no identifier")
         print(f"  {s['id']}/{d['id']}: {state}{' (' + ', '.join(have) + ')' if have else ''}")
 
