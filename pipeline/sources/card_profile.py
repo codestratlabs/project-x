@@ -14,6 +14,7 @@ from __future__ import annotations
 import csv
 import datetime as dt
 import glob
+import re
 import sys
 from pathlib import Path
 
@@ -52,8 +53,19 @@ def main() -> int:
     p, wb, view = card
     le = sheet(wb, "Legal_Entities")[0]
     comp = (sheet(wb, "Companies") or [{}])[0]
-    industry = view.get("fd_industry_group_latest") or comp.get("fd_latest_industry_group") or ""   # S3 card: in Companies
     offs = sorted(sheet(wb, "FormD_Offerings"), key=lambda r: str(r.get("first_sale_date_start") or ""))
+    # Two card layouts: the Form D card (fd_* columns) and the S3 Documents card of Dec 2026 (company_card_C0NN_<Name>.xlsx),
+    # which keeps the same Form D facts in FormD_Offerings (filed_date, industry_group, year_of_incorporation),
+    # X_FormD_People and Company_Card_View.formd_address_latest. Each value is read from whichever layout has it.
+    filed = lambda o: o.get("fd_filing_date") or o.get("filed_date")                                 # noqa: E731
+    dates = sorted(day(filed(o)) for o in offs if filed(o))
+    n_filings = view.get("fd_n_form_d_filings") or (len(offs) if offs and "filed_date" in offs[0] else None)
+    first_f, last_f = day(view.get("fd_first_filing_date")) or (dates[0] if dates else ""), day(view.get("fd_last_filing_date")) or (dates[-1] if dates else "")
+    industry = (view.get("fd_industry_group_latest") or comp.get("fd_latest_industry_group")       # S3 card: in Companies
+                or next((o["industry_group"] for o in reversed(offs) if o.get("industry_group")), ""))
+    inc_year = (str(le.get("fd_years_of_inc_reported") or "").strip()
+                or next((str(o["year_of_incorporation"]) for o in offs if re.fullmatch(r"\d{4}", str(o.get("year_of_incorporation") or ""))), ""))
+    ppb = view.get("fd_principal_place_of_business_latest") or re.sub(r";\s*phone.*$", "", str(view.get("formd_address_latest") or "")).strip() or None
     people = sheet(wb, "Company_People")
     roles: dict = {}
     for r in people:
@@ -65,14 +77,19 @@ def main() -> int:
             rr[1].add("executive officer")
         if r.get("fd_director"):
             rr[1].add("director")
+    if not roles and "X_FormD_People" in wb.sheetnames:                                             # S3 Documents card
+        for r in sheet(wb, "X_FormD_People"):
+            name = " ".join(w.capitalize() if w.isupper() else w for w in str(r["person_name_as_filed"]).split())
+            rel = str(r.get("relationships_on_form_d") or "").lower()
+            roles.setdefault(name.lower(), [name, set()])[1].update(x for x in ("executive officer", "director") if x in rel)
     persons = [f"{n} ({', '.join(sorted(rs))})" for n, rs in roles.values()]
     o_txt = "; ".join(f"first sale {day(o['first_sale_date_start'])}: {o.get('security_type') or ''}, {money(o.get('amount_offered'))} offered, "
-                      f"{money(o.get('amount_sold'))} sold, {o.get('investor_count')} investors ({o.get('filing_type')} filed {day(o.get('fd_filing_date'))})"
+                      f"{money(o.get('amount_sold'))} sold, {o.get('investor_count')} investors ({o.get('filing_type')} filed {day(filed(o))})"
                       for o in offs)
-    facts = (f"From the company card (SEC Form D, {view.get('fd_n_form_d_filings')} filings, {day(view.get('fd_first_filing_date'))} to "
-             f"{day(view.get('fd_last_filing_date'))}): legal name {le['legal_name']}; {le.get('entity_form') or ''} incorporated in "
-             f"{le.get('jurisdiction_state') or le.get('jurisdiction_country') or ''} ({str(le.get('fd_years_of_inc_reported') or '').strip()}); "
-             f"industry (Form D): {industry}; principal place of business: {view.get('fd_principal_place_of_business_latest')}; "
+    facts = (f"From the company card (SEC Form D, {n_filings} filings, {first_f} to "
+             f"{last_f}): legal name {le['legal_name']}; {le.get('entity_form') or ''} incorporated in "
+             f"{le.get('jurisdiction_state') or le.get('jurisdiction_country') or ''} ({inc_year}); "
+             f"industry (Form D): {industry}; principal place of business: {ppb}; "
              f"Form D offerings: {o_txt}; officers and directors named on Form D: {'; '.join(persons)}.")
     biz = row.get("description", "").strip()
     src = (row.get("description_source") or "").lower()
@@ -82,7 +99,7 @@ def main() -> int:
     aliases = list(dict.fromkeys([*(row.get("aliases") or "").split("|"), le["legal_name"]]))
     out = {**row, "aliases": "|".join(a for a in aliases if a), "description": f"{facts} {biz}".strip(),
            "key_people": "; ".join(persons) or row.get("key_people", ""),
-           "hq": f"{view.get('fd_principal_place_of_business_latest')} (Form D)" if view.get("fd_principal_place_of_business_latest") else row.get("hq", ""),
+           "hq": f"{ppb} (Form D)" if ppb else row.get("hq", ""),
            "description_source": f"company card {Path(p).name} (Form D facts) + company list ({row.get('description_source', '')})"}
     dest = px.WORK / "inputs" / co
     dest.mkdir(parents=True, exist_ok=True)
