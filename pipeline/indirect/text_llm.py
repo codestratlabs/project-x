@@ -291,11 +291,12 @@ class CallResult:
     backoff_seconds: float = 0.0  # time spent sleeping between retries
     started_at: str = ""
     label: str = ""
+    cached_tokens: int = 0        # prompt tokens the provider read from its cache (usage.prompt_tokens_details.cached_tokens)
 
 
 def call_llm(user_text: str, model: str, *, max_tokens: int, timeout: int, retries: int = 3,
              limiter: RateLimiter | None = None, label: str = "",
-             system: str, schema: dict) -> CallResult:
+             system: str, schema: dict, extra: dict | None = None) -> CallResult:
     payload = {
         "model": model,
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user_text}],
@@ -303,6 +304,7 @@ def call_llm(user_text: str, model: str, *, max_tokens: int, timeout: int, retri
         "max_tokens": max_tokens,
         "response_format": {"type": "json_schema", "json_schema": schema},
         "usage": {"include": True},
+        **(extra or {}),
     }
     headers = {"Authorization": f"Bearer {api_key()}", "Content-Type": "application/json"}
     t0 = time.monotonic()
@@ -342,7 +344,8 @@ def call_llm(user_text: str, model: str, *, max_tokens: int, timeout: int, retri
             return CallResult(ch["message"].get("content") or "", ch.get("finish_reason") or "",
                               u.get("prompt_tokens", 0), u.get("completion_tokens", 0),
                               float(u.get("cost") or 0), time.monotonic() - t0, attempt, "",
-                              n429, n5xx, nother, slept, started, label)
+                              n429, n5xx, nother, slept, started, label,
+                              int((u.get("prompt_tokens_details") or {}).get("cached_tokens") or 0))
         except (requests.RequestException, ValueError, KeyError) as exc:
             nother += 1
             err = f"{type(exc).__name__}: {exc}"[:200]
