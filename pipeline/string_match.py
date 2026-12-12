@@ -11,20 +11,24 @@ Steps (nothing else decides a row):
                  A card in another layout is read generically (card_facts_any): every sheet with its headers goes to
                  the model, the names and their roles are found by what the columns hold; its Form D offerings come from
                  the team database (formd_from_db).
-                 Anti-aliases, context guards and group entities are not searched: they are told to the model.
-  2. string match   each filing in <PX_DUMPS>/<company>*_manifest.csv (N-PORT and Form D left out) is searched for every
+                 Searched: every name of the company and of its group entities (a group name that contains another
+                 searched name is found through it). Anti-aliases and context guards are not searched: they are told to the model.
+  2. download    EDGAR full-text search for every searched name and download of the filings found (tools/download_filings.py;
+                 files on disk are kept; once a day per list of names, --download forces it, --no-download skips it).
+  3. string match   each filing in <PX_DUMPS>/<company>*_manifest.csv (N-PORT and Form D left out) is searched for every
                  alias as whole words (no letter or digit right before or after, also behind a formatting tag; any case;
                  "X AI, Inc." also matches "X AI Inc"). A match inside an HTML tag or a part of the file that is not
                  printed (ix:header, script, display:none) is counted and left out. For each printed mention: its
                  sentence and its paragraph (a table row for a table cell), the text just before and after, its page.
-  3. dedup       inside one filing only: one row per paragraph (further sentences of the paragraph join its row with
+  4. dedup       inside one filing only: one row per paragraph (further sentences of the paragraph join its row with
                  " […] "), and the same paragraph text printed again in the same filing is listed once, with every page.
-  4. model       Claude Haiku 5.5 through OpenRouter (--model), reasoning effort high (--effort); rows in batches
+  5. model       Claude Haiku 5.5 through OpenRouter (--model), reasoning effort high (--effort); rows in batches
                  (--batch, default 20) per call; the whole card context in the system message, each row with the card's
                  own note on its filing when the card has one. Answer per row: a one-sentence reason first, then
                  yes / no / unsure.
-  5. workbook    <name>_string_match.xlsx, one sheet "Evidence": rows the model answered yes. The others, with its
-                 reason, are in their own file <name>_string_match_LLM_unsure_or_no.xlsx.
+  6. workbook    <name>_string_match.xlsx, one file. Sheet "Evidence": rows the model answered yes. Sheet "LLM unsure or no":
+                 the others, with its reason. Sheets "Form D filings / offerings / people" and "N-PORT": the company's Form D
+                 and its N-PORT positions (one row per fund and filing), both from the team database (never SEC). Sheets "Card - <sheet>": the company card, copied as it is.
                  summary.json beside it: counts of every step, per alias, and the model's calls, tokens and cost.
 """
 from __future__ import annotations
@@ -161,6 +165,8 @@ def card_facts(card: Path) -> dict:
                 seen.add(k)
                 aliases.append(a)
     group = [f"{txt(r['name'])} ({txt(r.get('reason'))}; {txt(r.get('required_check'))})" for r in names if r.get("alias_polarity") == "alias_group_entity"]
+    group_names = [n for r in names if r.get("alias_polarity") == "alias_group_entity"
+                   for n in [txt(r["name"]), *map(txt, re.findall(r"'([^']+)'", txt(r.get("notes")).partition("Also written:")[2]))]]
     anti = [f"{txt(r['name'])}: {txt(r.get('reason'))}. {txt(r.get('required_check'))}" for r in names if r.get("alias_polarity") == "anti_alias"]
     guards = [f"{txt(r['name'])}: {txt(r.get('reason'))}. {txt(r.get('required_check'))}" for r in names if r.get("alias_polarity") == "context_guard"]
     people = [txt(r.get("person_name_as_filed")) + (f" ({txt(r.get('relationships_on_form_d'))})" if r.get("relationships_on_form_d") else "")
@@ -196,7 +202,7 @@ def card_facts(card: Path) -> dict:
         secf.append(line)
         if r.get("accession_number"):
             by_acc[txt(r["accession_number"])] = line
-    return {"company_id": cid, "name": txt(v.get("canonical_name")), "aliases": aliases, "group": group, "anti": anti, "guards": guards, "formd": formd, "legal": legal,
+    return {"company_id": cid, "name": txt(v.get("canonical_name")), "aliases": aliases, "group": group, "group_names": group_names, "anti": anti, "guards": guards, "formd": formd, "legal": legal,
             "profile": profile, "terms": terms, "spvs": spvs, "secf": secf, "secf_by_acc": by_acc,
             "does": txt(v.get("what_company_does")), "address": untag(v.get("formd_address_latest")), "domains": txt(v.get("verified_domains")),
             "ciks": txt(next((x for k, x in v.items() if "cik" in str(k).lower() and x), "")), "people": [p for p in people if p]}
@@ -322,7 +328,7 @@ def card_facts_any(card_name: str, wb) -> dict:
             warn(f"{card_name}: names from sheet {ns!r}, column {nc!r}; the role of each name from column {pol!r}")
         elif own:
             warn(f"{card_name}: names from sheet {ns!r}, column {nc!r}; no polarity column. Column {own!r} says whom a name belongs to: "
-                 f"the names of {name!r} are searched, the names of its other entities are group entities")
+                 f"the names of {name!r} and of its other entities (group entities) are all searched")
         else:
             warn(f"{card_name}: names from sheet {ns!r}, column {nc!r}; no polarity column and no column saying whom a name belongs to: "
                  "EVERY listed name is searched")
@@ -349,6 +355,7 @@ def card_facts_any(card_name: str, wb) -> dict:
             warn(f"{card_name}: no name to search by found in sheet {ns!r}: the company name {name!r} is searched")
         add_alias(name)
     own_names = {key(name)} | {key(a) for a in aliases} | {key(o) for o in group} | {key(m) for xs in group.values() for m in xs}
+    group_names = [n for o, xs in group.items() for n in (o, *xs)]
     group = [o + (f" (also written: {'; '.join(xs)})" if xs else "") for o, xs in group.items()]
 
     # the company's own CIKs: a row of one of its own names with a value labelled CIK (by its header, or by a cell of the row)
@@ -448,52 +455,62 @@ def card_facts_any(card_name: str, wb) -> dict:
     missing = sorted(x for x in values if x not in text)
     if missing:
         warn(f"{card_name}: self-check FAILED: {len(missing)} of {len(values)} values of the kept columns are not in the context: " + " || ".join(m[:120] for m in missing[:50]))
-    return {"layout": "sheets", "company_id": "", "name": name, "aliases": aliases, "group": group, "anti": anti, "guards": guards, "formd": [], "legal": "",
+    return {"layout": "sheets", "company_id": "", "name": name, "aliases": aliases, "group": group, "group_names": group_names, "anti": anti, "guards": guards, "formd": [], "legal": "",
             "profile": lines, "terms": [], "spvs": [], "secf": [], "secf_by_acc": {}, "does": "", "address": "", "domains": "", "ciks": "; ".join(ciks),
             "own_ciks": ciks, "card_has_formd_sheet": has_formd, "people": [],
             "card_reading": {"sheets": audit, "texts_written_once": len(mark), "distinct_values_checked": len(values), "values_missing": len(missing)}}
 
 
-def formd_from_db(facts: dict, work: Path) -> None:
-    """Form D of the company's own CIKs from the team database (sources/formd_db.py: RDS, never SEC), added to facts["formd"] and
-    facts["people"]. Only for a card that carries no Form D sheet itself. The fetched rows are kept in <work>/formd_db_<cik>.json.
-    Whatever goes wrong (no CIK in the card, the database not reached) is a warning and facts["formd_note"]: the run goes on."""
+def from_db(cache: Path, get, limit: int, refresh: bool) -> tuple:
+    """(data, error) of one question to the team database: kept in `cache`, asked again only with --refresh-db or when the
+    file is not there. The question runs in a thread with a time limit: the run goes on whatever happens."""
     import threading
-    if facts.get("layout") != "sheets":
-        return                                           # the first layout carries its Form D offerings itself
-    if facts.get("card_has_formd_sheet"):
-        facts["formd_note"] = "the card has a Form D sheet: the database was not asked"
-        return
-    if not facts.get("own_ciks"):
+    if cache.exists() and not refresh:
+        return json.loads(cache.read_text(encoding="utf-8")), ""
+    box = {}
+
+    def run():
+        try:
+            box["data"] = get()
+        except BaseException as e:                           # noqa: BLE001  SystemExit too: the run must go on
+            box["error"] = f"{type(e).__name__}: {e}"
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    t.join(limit)
+    if "data" not in box:
+        if cache.exists():                                   # a refresh that failed: the rows fetched before are used
+            return json.loads(cache.read_text(encoding="utf-8")), f"not refreshed ({box.get('error', f'no answer in {limit} s')}): the rows fetched before are used"
+        return None, box.get("error", f"no answer in {limit} s")
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_text(json.dumps(box["data"], ensure_ascii=False, default=str), encoding="utf-8")
+    return box["data"], ""
+
+
+def formd_from_db(facts: dict, work: Path, refresh: bool = False) -> None:
+    """Form D of the company's own CIKs from the team database (sources/formd_db.py: RDS, never SEC). The rows go to the
+    workbook's Form D sheets (facts["formd_sheets"]) for every card; they go to the model's context (facts["formd"],
+    facts["people"]) only for a card that carries no Form D sheet itself. The fetched rows are kept in
+    <work>/formd_db_<cik>.json. Whatever goes wrong (no CIK in the card, the database not reached) is a warning and
+    facts["formd_note"]: the run goes on."""
+    in_context = facts.get("layout") == "sheets" and not facts.get("card_has_formd_sheet")
+    ciks = facts.get("own_ciks") or [c.zfill(10) for c in dict.fromkeys(re.findall(r"(?<!\d)\d{4,10}(?!\d)", facts.get("ciks", "")))]
+    facts["formd_sheets"] = {}
+    if not ciks:
         facts["formd_note"] = "no CIK of the company found in the card: Form D not fetched"
         warn(facts["formd_note"])
         return
     sys.path.insert(0, str(HERE / "sources"))
     notes, lines, people = [], [], {}
     money = lambda x: f"${float(x):,.0f}" if re.fullmatch(r"\d+(\.\d+)?", str(x if x is not None else "")) else ""   # noqa: E731
-    for cik in facts["own_ciks"]:
-        cf, data = work / f"formd_db_{cik}.json", None
-        if cf.exists():
-            data = json.loads(cf.read_text(encoding="utf-8"))
-        else:
-            box = {}
-
-            def get(cik=cik, box=box):
-                try:
-                    import formd_db
-                    box["data"] = formd_db.fetch(cik)
-                except BaseException as e:               # noqa: BLE001  SystemExit too: the run must go on
-                    box["error"] = f"{type(e).__name__}: {e}"
-            t = threading.Thread(target=get, daemon=True)
-            t.start()
-            t.join(240)
-            if "data" not in box:
-                notes.append(f"CIK {cik}: Form D NOT fetched from the team database ({box.get('error', 'no answer in 240 s')})")
-                warn(notes[-1])
-                continue
-            data = box["data"]
-            work.mkdir(parents=True, exist_ok=True)
-            cf.write_text(json.dumps(data, ensure_ascii=False, default=str), encoding="utf-8")
+    for cik in ciks:
+        def get(cik=cik):
+            import formd_db
+            return formd_db.fetch(cik)
+        data, err = from_db(work / f"formd_db_{cik}.json", get, 240, refresh)
+        if data is None:
+            notes.append(f"CIK {cik}: Form D NOT fetched from the team database ({err})")
+            warn(notes[-1])
+            continue
         try:
             import formd_db
             shaped = formd_db.shape(data)
@@ -502,6 +519,9 @@ def formd_from_db(facts: dict, work: Path) -> None:
             notes.append(f"CIK {cik}: the database rows could not be read ({type(e).__name__}: {e})")
             warn(notes[-1])
             continue
+        for title, k in (("Form D filings", "in_FORMD_filings"), ("Form D offerings", "in_FORMD_offerings"), ("Form D people", "in_FORMD_people")):
+            cols, rws = shaped[k]
+            facts["formd_sheets"].setdefault(title, (cols, []))[1].extend({**r, "cik": r.get("cik") or cik} for r in rws)
         for f in filings:
             offered = money(f.get("total_offering_amount_usd")) or ("indefinite amount" if str(f.get("offering_amount_indefinite")) == "True" else "amount not stated")
             inv = f.get("investors_already_invested")
@@ -513,17 +533,114 @@ def formd_from_db(facts: dict, work: Path) -> None:
             if n:
                 rel = people.setdefault(n.lower(), [n, []])[1]       # the same person in other capitals: once
                 rel += [x for x in str(p.get("relationship") or "").split("; ") if x and x not in rel]
-        notes.append(f"CIK {cik}: {len(filings)} Form D filings, {len(persons)} related-person rows")
-    facts["formd"], facts["people"] = lines, [n + (f" ({', '.join(rel)})" if rel else "") for n, rel in people.values()]
-    facts["formd_note"] = "; ".join(notes)
+        notes.append(f"CIK {cik}: {len(filings)} Form D filings, {len(persons)} related-person rows" + (f" ({err})" if err else ""))
+    if in_context:
+        facts["formd"], facts["people"] = lines, [n + (f" ({', '.join(rel)})" if rel else "") for n, rel in people.values()]
+        facts["formd_note"] = "; ".join(notes)
+    else:
+        facts["formd_note"] = "context: the card's own Form D facts; sheets from the team database: " + "; ".join(notes)
+
+
+NPORT_TABLE = "pipeline_dev.nport_positions"   # the team database's N-PORT table per company (by its Form D CIK): one row per fund and filing; PX_NPORT_TABLE names another
+NPORT_QUERY = """
+out = {"key": ARGS["key"],
+       "rows": rows("select * from " + ARGS["table"] + " where cik = any(%s) order by report_date, fund_name, accession_number, kind", (ARGS["ciks"],))}
+"""
+
+
+def nport_from_db(facts: dict, work: Path, refresh: bool = False) -> None:
+    """N-PORT of the company from the team database (never SEC), for the workbook's N-PORT sheet: facts["nport"] =
+    (columns, rows) and facts["nport_note"]. The rows are the team's table of the company's positions, found by the
+    company's CIKs: one row per fund and filing. Structured rows: no model reads them. Kept in <work>/nport_db.json
+    (asked again when the CIKs change, or with --refresh-db)."""
+    import os
+    sys.path.insert(0, str(HERE / "sources"))
+    table = os.environ.get("PX_NPORT_TABLE", NPORT_TABLE)
+    if not re.fullmatch(r"[A-Za-z_][\w.]*", table):
+        raise SystemExit(f"PX_NPORT_TABLE {table!r} is not a table name")
+    ciks = facts.get("own_ciks") or [c.zfill(10) for c in dict.fromkeys(re.findall(r"(?<!\d)\d{4,10}(?!\d)", facts.get("ciks", "")))]
+    facts["nport"] = ([], [])
+    if not ciks:
+        facts["nport_note"] = "no CIK of the company found in the card: N-PORT not fetched"
+        warn(facts["nport_note"])
+        return
+    key = f"{table}|{sorted(ciks)}"
+    cache = work / "nport_db.json"
+    if cache.exists() and json.loads(cache.read_text(encoding="utf-8")).get("key") != key:
+        refresh = True                                       # other CIKs than last time
+
+    def get():
+        import formd_db
+        return formd_db.query(NPORT_QUERY, {"table": table, "ciks": ciks, "key": key})
+    data, err = from_db(cache, get, 300, refresh)
+    if data is None or data.get("key") != key:
+        facts["nport_note"] = f"N-PORT NOT fetched from the team database ({(err or 'the rows kept are for other CIKs').splitlines()[0][:300]})"
+        warn(facts["nport_note"])
+        return
+    rws = [{k: (v.strip() if isinstance(v, str) else v) for k, v in r.items()} for r in data["rows"]]
+    facts["nport"] = (list(rws[0]) if rws else [], rws)
+    last = max((str(r.get("filing_date") or "")[:10] for r in rws), default="")
+    facts["nport_note"] = f"{len(rws)} rows from {table} (CIK {', '.join(ciks)}; filings to {last or 'none'})" + (f" ({err})" if err else "")
 
 
 def alias_re(alias: str, raw: bool) -> re.Pattern:
     """The alias as whole words: its words in order, with spaces / punctuation (in raw HTML also inline tags and
     entities) between them, and no letter or digit right before or after."""
+    if re.search(r"[^\W\d_]", re.sub(r"[A-Za-z]", "", alias)):        # a name with letters of another script: its own words in order;
+        words = re.findall(r"\w+", alias)                             # the word-edge rule only where the name starts or ends in A-Z / 0-9
+        edge = lambda ch, look: look if re.fullmatch(r"[A-Za-z0-9]", ch) else ""   # noqa: E731
+        return re.compile(edge(words[0][0], r"(?<![A-Za-z0-9])") + r"[\W_]+".join(map(re.escape, words)) + edge(words[-1][-1], r"(?![A-Za-z0-9])"), re.I)
     words = re.findall(r"[A-Za-z0-9]+", alias)
     gap = GAP if raw else r"[\s,.\-&'’/]+"
     return re.compile(r"(?<![A-Za-z0-9])" + gap.join(map(re.escape, words)) + r"(?![A-Za-z0-9])", re.I)
+
+
+def search_names(facts: dict) -> tuple:
+    """(names searched, names found through another searched name). Searched: every name the card gives the company and
+    its group entities (not the names the card says are NOT the company, and not its cautions). A group name that
+    already contains another searched name as whole words ("Acme Federal LLC" beside "Acme") needs no search of its own:
+    every text that prints it is found by the name inside it."""
+    key = lambda n: tuple(re.findall(r"\w+", n.lower()))   # noqa: E731
+    own, seen = [], set()
+    for n in facts["aliases"]:
+        seen.add(key(n))
+        own.append(n)
+    extra = []
+    for n in facts.get("group_names", []):
+        if key(n) and key(n) not in seen:
+            seen.add(key(n))
+            extra.append(n)
+    kept, through = list(own), []
+    for n in sorted(extra, key=lambda n: (len(key(n)), len(n))):       # shorter names first: a longer one can be found through them
+        by = next((m for m in kept if alias_re(m, False).search(n)), None)
+        if by:
+            through.append(f"{n} (found by {by})")
+        else:
+            kept.append(n)
+    return own + [n for n in extra if n in kept], through
+
+
+def download(co: str, names: list, work: Path, force: bool) -> str:
+    """The filings to read: EDGAR full-text search for every searched name (tools/download_filings.py: all forms from 2001,
+    N-PORT and Form D left out, files already on disk kept, each filer's own short name for the company searched too).
+    Run once a day per list of names (<work>/downloaded.json), again with --download. Returns a note for the summary."""
+    import datetime as dt
+    import subprocess
+    mark, today = work / "downloaded.json", dt.date.today().isoformat()
+    last = json.loads(mark.read_text(encoding="utf-8")) if mark.exists() else {}
+    if not force and last.get("names") == sorted(names) and last.get("date") == today:
+        return f"searched and downloaded earlier today: {last.get('result', '')}"
+    cmd = [sys.executable, str(HERE.parent / "tools" / "download_filings.py"), co, "--only-terms", "--skip-forms", ",".join(sorted(LEFT_OUT_FORMS)), "--skip-all-files"]
+    for n in names:
+        cmd += ["--term", n]
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    tail = (r.stdout.strip().splitlines() or [""])[-1]
+    if r.returncode != 0:
+        note = f"DOWNLOAD FAILED (exit {r.returncode}): {(r.stderr.strip().splitlines() or [tail])[-1][:300]}: the filings already on disk are read"
+        warn(note)
+        return note
+    mark.write_text(json.dumps({"names": sorted(names), "date": today, "result": tail}, ensure_ascii=False), encoding="utf-8")
+    return tail
 
 
 def inside_word(t: str, a: int, b: int) -> bool:
@@ -681,9 +798,9 @@ def scan(co: str, facts: dict) -> tuple:
     the files not read yet."""
     cache = px.OUT / co / "string_match" / "scan_cache"
     cache.mkdir(parents=True, exist_ok=True)
-    names = [(a, alias_re(a, False)) for a in facts["aliases"]]
-    one = re.compile("|".join(alias_re(a, True).pattern for a in sorted(facts["aliases"], key=len, reverse=True)), re.I)
-    one_txt = re.compile("|".join(alias_re(a, False).pattern for a in sorted(facts["aliases"], key=len, reverse=True)), re.I)
+    names = [(a, alias_re(a, False)) for a in facts["search"]]
+    one = re.compile("|".join(alias_re(a, True).pattern for a in sorted(facts["search"], key=len, reverse=True)), re.I)
+    one_txt = re.compile("|".join(alias_re(a, False).pattern for a in sorted(facts["search"], key=len, reverse=True)), re.I)
     raw, files, seen = [], [], set()
     for man in sorted(px.DUMPS.glob(f"{co}*_manifest.csv")):
         folder = px.DUMPS / man.name.replace("_manifest.csv", "")
@@ -702,7 +819,7 @@ def scan(co: str, facts: dict) -> tuple:
                 f["status"] = "file not downloaded"
                 continue
             st = p.stat()
-            cf = cache / (hashlib.sha1(f"{SCAN_V}|{p}|{st.st_size}|{int(st.st_mtime)}|{sorted(facts['aliases'])}".encode()).hexdigest() + ".json")
+            cf = cache / (hashlib.sha1(f"{SCAN_V}|{p}|{st.st_size}|{int(st.st_mtime)}|{sorted(facts['search'])}".encode()).hexdigest() + ".json")
             if cf.exists():
                 d = json.loads(cf.read_text(encoding="utf-8"))
                 f.update(d["f"])
@@ -767,7 +884,7 @@ def card_context(facts: dict) -> str:
         return "\n".join([
             "TARGET COMPANY CARD",
             f"Name: {facts['name']}",
-            f"Names it is searched by: {'; '.join(facts['aliases'])}",
+            f"Names it is searched by: {'; '.join(facts.get('search') or facts['aliases'])}",
             *part("Its own group (legal entities and their other names; a mention of one of these counts as the target company):", facts["group"]),
             *part("Names that are NOT the target company itself (another business, or a separate vehicle that issues its own securities;"
                   " a holding of the target company through such a vehicle still names the target company):", facts["anti"]),
@@ -781,7 +898,7 @@ def card_context(facts: dict) -> str:
     return "\n".join([
         "TARGET COMPANY CARD",
         f"Name: {facts['name']}",
-        f"Names it is searched by: {'; '.join(facts['aliases'])}",
+        f"Names it is searched by: {'; '.join(facts.get('search') or facts['aliases'])}",
         "Its own group (subsidiaries, exchange, units, brands; a mention of one of these counts as the target company):", *lst(facts["group"]),
         "Names that are NOT the target company itself (another business, or a separate vehicle that issues its own securities;"
         " a holding of the target company through such a vehicle still names the target company):", *lst(facts["anti"]),
@@ -872,38 +989,75 @@ def judge(facts: dict, rows: list, cache_file: Path, model: str, workers: int, r
             "card_context_chars": len(card_context(facts))}
 
 
-def workbook(path: Path, rows: list, title: str, reason: bool) -> None:
-    """One workbook with one sheet. Evidence: the rows the model answered yes. The other rows go to their own workbook
-    (with the model's reason)."""
+def workbook(path: Path, rows: list, tables: list, card: Path) -> None:
+    """One workbook. Sheet "Evidence": the rows the model answered yes. Sheet "LLM unsure or no": the other rows, with the
+    model's reason. Then one sheet per table of `tables` (title, columns, rows of dicts): the Form D and N-PORT rows from
+    the team database, as filed. Then the company card itself: each of its sheets copied as it is ("Card - <sheet>")."""
     import datetime as dt
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
     from openpyxl.utils import get_column_letter as L
     wb = Workbook()
-    ws = wb.active
-    ws.title = title
-    cols = ([("#", 5), ("Form", 10), ("Filer", 30), ("Filing date", 12), ("Matched alias", 18), ("Sentence", 70), ("Paragraph", 90), ("LLM verdict", 11)]
-            + ([("LLM reason", 60)] if reason else []) + [("Page", 14), ("Link", 16)])
-    label = {"yes": "Yes", "no": "No", "unsure": "Unsure"}
-    for i, (h, wd) in enumerate(cols, 1):
-        c = ws.cell(1, i, h)
-        c.font, c.fill = Font(name="Arial", bold=True, color="FFFFFF", size=10), PatternFill("solid", fgColor="1F3864")
-        c.alignment = Alignment(vertical="center", wrap_text=True)
-        ws.column_dimensions[L(i)].width = wd
-    for j, r in enumerate(rows, 2):
-        vals = [j - 1, r["form"], r["filer"], dt.date.fromisoformat(r["date"]) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", r["date"]) else r["date"],
-                "; ".join(r["aliases"]), r["sentence"], r["paragraph"][:32000], label[r["verdict"]]] + ([r["reason"]] if reason else []) + ["; ".join(r["pages"]), "Open filing"]
-        for i, v in enumerate(vals, 1):
-            c = ws.cell(j, i, ILLEGAL_CHARACTERS_RE.sub("", v) if isinstance(v, str) else v)  # control characters (e.g. from PDF text) are not allowed in Excel
-            if isinstance(v, str) and v.startswith("="):
-                c.data_type = "s"  # text that starts with "=" (e.g. a footnote mark in a holdings table) stays text, not a formula
-            c.font, c.alignment = Font(name="Arial", size=9), Alignment(vertical="top", wrap_text=True)
-        ws.cell(j, 4).number_format = "yyyy-mm-dd"
-        c = ws.cell(j, len(vals))
-        c.hyperlink, c.font = r["link"], Font(name="Arial", size=9, color="0563C1", underline="single")
-    ws.freeze_panes = "B2"
-    ws.auto_filter.ref = f"A1:{L(len(cols))}{max(ws.max_row, 1)}"
+
+    def sheet(ws, cols: list, body: list, wrap: bool) -> None:
+        """cols: (header, width); body: rows of values, a value may be (text, url) for a link."""
+        for i, (h, wd) in enumerate(cols, 1):
+            c = ws.cell(1, i, h)
+            c.font, c.fill = Font(name="Arial", bold=True, color="FFFFFF", size=10), PatternFill("solid", fgColor="1F3864")
+            c.alignment = Alignment(vertical="center", wrap_text=True)
+            ws.column_dimensions[L(i)].width = wd
+        for j, vals in enumerate(body, 2):
+            for i, v in enumerate(vals, 1):
+                v, url = v if isinstance(v, tuple) else (v, None)
+                if isinstance(v, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+                    v = dt.date.fromisoformat(v)
+                c = ws.cell(j, i, ILLEGAL_CHARACTERS_RE.sub("", v) if isinstance(v, str) else v)  # control characters (e.g. from PDF text) are not allowed in Excel
+                if isinstance(v, str) and v.startswith("="):
+                    c.data_type = "s"  # text that starts with "=" (e.g. a footnote mark in a holdings table) stays text, not a formula
+                c.font, c.alignment = Font(name="Arial", size=9), Alignment(vertical="top", wrap_text=wrap)
+                if isinstance(v, dt.date):
+                    c.number_format = "yyyy-mm-dd"
+                if url:
+                    c.hyperlink, c.font = url, Font(name="Arial", size=9, color="0563C1", underline="single")
+        ws.freeze_panes = "B2"
+        ws.auto_filter.ref = f"A1:{L(len(cols))}{max(ws.max_row, 1)}"
+
+    label = {"yes": "Yes", "unsure": "Unsure", "no": "No"}
+    for title, part, reason in (("Evidence", [r for r in rows if r["verdict"] == "yes"], False),
+                                ("LLM unsure or no", [r for r in rows if r["verdict"] != "yes"], True)):
+        ws = wb.active if title == "Evidence" else wb.create_sheet(title)
+        ws.title = title
+        sheet(ws, [("#", 5), ("Form", 10), ("Filer", 30), ("Filing date", 12), ("Matched alias", 18), ("Sentence", 70), ("Paragraph", 90), ("LLM verdict", 11)]
+              + ([("LLM reason", 60)] if reason else []) + [("Page", 14), ("Link", 16)],
+              [[j, r["form"], r["filer"], r["date"], "; ".join(r["aliases"]), r["sentence"], r["paragraph"][:32000], label[r["verdict"]]]
+               + ([r["reason"]] if reason else []) + ["; ".join(r["pages"]), ("Open filing", r["link"])] for j, r in enumerate(part, 1)], True)
+    edgar = lambda cik, acc: (f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{str(acc).replace('-', '')}/"      # noqa: E731
+                              if str(cik or "").strip().isdigit() and re.fullmatch(r"\d{10}-\d{2}-\d{6}", str(acc or "")) else None)
+    for title, cols, body in tables:
+        ws = wb.create_sheet(title)
+        width = lambda c: min(max([len(str(r.get(c) or "")) for r in body[:2000]] + [len(c)]) + 2, 48)   # noqa: E731
+        cell = lambda r, c: ((r.get(c), edgar(r.get("cik") or r.get("registrant_cik"), r.get(c))) if c in ("accession_number", "offering_id")   # noqa: E731
+                             else (r.get(c), r.get(c)) if str(r.get(c) or "").startswith("https://") else r.get(c))
+        sheet(ws, [("#", 6)] + [(c, width(c)) for c in cols], [[j] + [cell(r, c) for c in cols] for j, r in enumerate(body, 1)], False)
+    from openpyxl import load_workbook
+    src, used = load_workbook(card, read_only=True, data_only=True), {x.lower() for x in wb.sheetnames}
+    for cs in src.worksheets:                                # the card, sheet by sheet, values as they are (nothing left out, nothing changed)
+        title = ("Card - " + re.sub(r"[\[\]:*?/\\]", " ", cs.title))[:31]
+        n = 2
+        while title.lower() in used:                         # sheet names are at most 31 characters: two that end the same get a number
+            title, n = title[:31 - len(str(n)) - 1] + f" {n}", n + 1
+        used.add(title.lower())
+        ws = wb.create_sheet(title)
+        for j, vals in enumerate(cs.iter_rows(values_only=True), 1):
+            for i, v in enumerate(vals, 1):
+                if v is None:
+                    continue
+                c = ws.cell(j, i, ILLEGAL_CHARACTERS_RE.sub("", v) if isinstance(v, str) else v)
+                if isinstance(v, str) and v.startswith("="):
+                    c.data_type = "s"
+                c.font = Font(name="Arial", size=9, bold=j == 1)
+        ws.freeze_panes = "A2"
     wb.save(path)
 
 
@@ -918,17 +1072,22 @@ def main() -> None:
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--rpm", type=int, default=30)
     ap.add_argument("--batch", type=int, default=20, help="rows per model call (each call carries the whole card)")
-    ap.add_argument("--aliases-only", action="store_true", help="print the card's aliases and stop")
+    ap.add_argument("--download", action="store_true", help="search EDGAR and download again even if it was done today for the same names")
+    ap.add_argument("--no-download", action="store_true", help="read only the filings already on disk")
+    ap.add_argument("--refresh-db", action="store_true", help="ask the team database again for Form D and N-PORT (default: the rows kept from the last run)")
+    ap.add_argument("--aliases-only", action="store_true", help="print the names that are searched and stop")
     ap.add_argument("--scan-only", action="store_true", help="string match and dedup only: count the rows, call no model, write no workbook")
     a = ap.parse_args()
     csv.field_size_limit(10**9)
     facts = card_facts(Path(a.card))
+    facts["search"], through = search_names(facts)
     if a.aliases_only:
-        print(json.dumps(facts["aliases"]))
+        print(json.dumps({"searched": facts["search"], "found_through_another_searched_name": through}, indent=1, ensure_ascii=False))
         return
     work = px.OUT / a.company / "string_match"
     work.mkdir(parents=True, exist_ok=True)
-    formd_from_db(facts, work)
+    formd_from_db(facts, work, a.refresh_db)
+    got = "not asked (--no-download): the filings on disk are read" if a.no_download else download(a.company, facts["search"], work, a.download)
     raw, files = scan(a.company, facts)
     cols = ["form", "filer", "date", "url", "pos", "page", "alias", "printed", "kind", "sentence", "paragraph", "link", "link_lands"]
     with open(work / "raw_mentions.csv", "w", newline="", encoding="utf-8") as fh:
@@ -942,7 +1101,7 @@ def main() -> None:
                           "printed_mentions": len(raw), "piece_of_a_longer_word_left_out": sum(f["in_word"] for f in files),
                           "merged_by_dedup": merged, "rows_after_dedup": len(rows), "model_calls_needed": -(-len(rows) // a.batch),
                           "prompt_tokens_estimate": chars // 4, "card_context_chars": len(card_context(facts)),
-                          "form_d_from_database": facts.get("formd_note", "from the card")}, indent=1))
+                          "download": got, "form_d_from_database": facts.get("formd_note", "from the card")}, indent=1))
         return
     llm = judge(facts, rows, work / "llm_cache.json", a.model, a.workers, a.rpm, a.batch, a.effort)
     with open(work / "rows_checked.csv", "w", newline="", encoding="utf-8") as fh:
@@ -950,7 +1109,7 @@ def main() -> None:
         w.writeheader()
         w.writerows([{**r, "alias": "; ".join(r["aliases"]), "page": "; ".join(r["pages"])} for r in rows])
     per = []
-    for al in facts["aliases"]:
+    for al in facts["search"]:
         rx = alias_re(al, False)
         mine = [r for r in rows if rx.search(r["paragraph"]) or rx.search(r["sentence"])]
         per.append({"alias": al, "printed_mentions": sum(bool(rx.search(m["printed"])) for m in raw),
@@ -960,11 +1119,16 @@ def main() -> None:
     name = re.sub(r"[^\w.-]+", "_", a.name or facts["name"]).strip("_")
     dest = Path(a.dest)
     dest.mkdir(parents=True, exist_ok=True)
-    out, other = dest / f"{name}_string_match.xlsx", dest / f"{name}_string_match_LLM_unsure_or_no.xlsx"
-    workbook(out, [r for r in rows if r["verdict"] == "yes"], "Evidence", False)
-    workbook(other, [r for r in rows if r["verdict"] != "yes"], "LLM unsure or no", True)
+    out, old = dest / f"{name}_string_match.xlsx", dest / f"{name}_string_match_LLM_unsure_or_no.xlsx"
+    nport_from_db(facts, work, a.refresh_db)
+    tables = [(t, c, b) for t, (c, b) in [*facts["formd_sheets"].items(), ("N-PORT", facts["nport"])]]
+    workbook(out, rows, tables, Path(a.card))
+    if old.exists():
+        old.unlink()                                     # the second workbook of earlier runs: its rows are now a sheet of the one workbook
     summary = {"company": facts["name"], "card": Path(a.card).name, "card_company_id": facts["company_id"],
-               "aliases_searched": facts["aliases"], "not_searched_told_to_the_model": {"group_entities": facts["group"], "anti_aliases": facts["anti"], "context_guards": facts["guards"]},
+               "aliases_searched": facts["search"], "found_through_another_searched_name": through,
+               "not_searched_told_to_the_model": {"anti_aliases": facts["anti"], "context_guards": facts["guards"]},
+               "download": got,
                "filings_in_manifest": len(files), "filings_with_a_printed_mention": sum(f["mentions"] > 0 for f in files),
                "filings_not_read": [f"{f['form']} {f['date']} {f['url']}: {f['status']}" for f in files if not f["status"].startswith("read")],
                "string_matches_all": len(raw) + sum(f["hidden"] + f["in_word"] for f in files),
@@ -972,9 +1136,11 @@ def main() -> None:
                "not_printed_on_the_page_left_out": sum(f["hidden"] for f in files),
                "printed_mentions": len(raw), "merged_by_dedup": merged, "rows_after_dedup": len(rows),
                "form_d_from_database": facts.get("formd_note", "from the card"), "card_reading": facts.get("card_reading", "first card layout"),
-               "llm": llm, "llm_yes_final_sheet": v["yes"], "llm_no": v["no"], "llm_unsure": v["unsure"],
+               "n_port_from_database": facts["nport_note"],
+               "sheets": {"Evidence": v["yes"], "LLM unsure or no": v["no"] + v["unsure"], **{t: len(b) for t, _, b in tables}, "company card": "every sheet, as Card - <sheet>"},
+               "llm": llm, "llm_yes": v["yes"], "llm_no": v["no"], "llm_unsure": v["unsure"],
                "per_alias": per, "links": dict(collections.Counter(r["link_lands"] for r in rows)),
-               "workbook": str(out), "llm_unsure_or_no_workbook": str(other), "work_files": str(work)}
+               "workbook": str(out), "work_files": str(work)}
     (dest / f"{name}_string_match_summary.json").write_text(json.dumps(summary, indent=1, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(summary, indent=1, ensure_ascii=False))
 
