@@ -1,0 +1,14 @@
+{
+ "name": "connector_code",
+ "schema": {
+  "type": "object",
+  "properties": {
+   "plan": {"type": "string"},
+   "code": {"type": "string"},
+   "test_terms": {"type": "array", "items": {"type": "string"}},
+   "give_up": {"type": "string"}
+  },
+  "required": ["plan", "code", "test_terms", "give_up"],
+  "additionalProperties": false
+ }
+}

@@ -1,0 +1,30 @@
+{
+ "name": "plan_step",
+ "schema": {
+  "type": "object",
+  "properties": {
+   "note": {"type": "string"},
+   "actions": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "tool": {"type": "string", "enum": ["fetch", "find_docs", "try_search", "sample_records", "submit"]},
+      "url": {"type": "string"},
+      "term": {"type": "string"},
+      "method": {"type": "string", "enum": ["", "GET", "POST"]},
+      "body_json": {"type": "string"},
+      "spec_json": {"type": "string"}
+     },
+     "required": ["tool", "url", "term", "method", "body_json", "spec_json"],
+     "additionalProperties": false
+    }
+   },
+   "spec_json": {"type": "string"},
+   "test_terms": {"type": "array", "items": {"type": "string"}},
+   "give_up": {"type": "string"}
+  },
+  "required": ["note", "actions", "spec_json", "test_terms", "give_up"],
+  "additionalProperties": false
+ }
+}

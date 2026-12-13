@@ -1,0 +1,19 @@
+{
+ "name": "site_classification",
+ "schema": {
+  "type": "object",
+  "properties": {
+   "reason": {"type": "string"},
+   "site_type": {"type": "string", "enum": ["platform_socrata", "platform_ckan", "platform_ods", "platform_legistar", "platform_arcgis_hub", "api",
+                                            "bulk_files", "search_get", "search_post", "js_app", "blocked",
+                                            "no_company_search", "not_government", "unknown"]},
+   "blocked_reason": {"type": "string", "enum": ["", "captcha", "login", "paid", "needs_key", "robots", "refused", "tls"]},
+   "intent": {"type": "string", "enum": ["new_site", "single_document", "dead"]},
+   "search_entry": {"type": "string"},
+   "api_docs": {"type": "string"},
+   "confidence": {"type": "number"}
+  },
+  "required": ["reason", "site_type", "blocked_reason", "intent", "search_entry", "api_docs", "confidence"],
+  "additionalProperties": false
+ }
+}

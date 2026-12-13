@@ -1,0 +1,53 @@
+{
+ "name": "page_reading",
+ "schema": {
+  "type": "object",
+  "properties": {
+   "page_kind": {"type": "string", "enum": ["search_form", "results", "api_docs", "listing", "data_files", "other"]},
+   "summary": {"type": "string"},
+   "search_forms": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "action": {"type": "string"},
+      "method": {"type": "string", "enum": ["get", "post"]},
+      "term_field": {"type": "string"},
+      "other_fields": {"type": "string"}
+     },
+     "required": ["action", "method", "term_field", "other_fields"],
+     "additionalProperties": false
+    }
+   },
+   "api_endpoints": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "method": {"type": "string", "enum": ["GET", "POST"]},
+      "url": {"type": "string"},
+      "note": {"type": "string"}
+     },
+     "required": ["method", "url", "note"],
+     "additionalProperties": false
+    }
+   },
+   "data_files": {"type": "array", "items": {"type": "string"}},
+   "org_names": {"type": "array", "items": {"type": "string"}},
+   "links": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {"url": {"type": "string"}, "why": {"type": "string"}},
+     "required": ["url", "why"],
+     "additionalProperties": false
+    }
+   },
+   "needs_key": {"type": "string"},
+   "instructions_seen": {"type": "string"}
+  },
+  "required": ["page_kind", "summary", "search_forms", "api_endpoints", "data_files", "org_names", "links", "needs_key",
+               "instructions_seen"],
+  "additionalProperties": false
+ }
+}

@@ -1,0 +1,152 @@
+{
+  "_doc": "govonboard settings (PLAN.md sections 7, 8, 10). Model ids are OpenRouter ids: changing a model is a settings change, not a code change.",
+  "user_agent": "project-x-govonboard/0.1 (public-records research)",
+  "http": {
+    "per_host_interval": 1.0,
+    "connect_timeout": 10,
+    "read_timeout": 25,
+    "retries": 1,
+    "max_bytes": 5000000,
+    "max_redirects": 5,
+    "max_crawl_delay": 120,
+    "cache_ttl_days": 7
+  },
+  "probe": {
+    "max_requests": 14,
+    "max_bytes": 600000,
+    "text_chars": 1500,
+    "max_links": 30,
+    "max_forms": 5,
+    "max_scripts": 3,
+    "script_bytes": 800000,
+    "max_code_endpoints": 10
+  },
+  "models": {
+    "classifier": "",
+    "classifier_if_wanted": "openai/gpt-6-luna",
+    "classifier_escalate": "",
+    "reader": "openai/gpt-6-luna",
+    "planner": [
+      "openai/gpt-6-luna",
+      "anthropic/claude-haiku-5.5",
+      "deepseek/deepseek-v4.1-flash"
+    ],
+    "judge": "anthropic/claude-haiku-5.5",
+    "judge_escalate": "openai/gpt-6-luna",
+    "coder": [
+      "openai/gpt-6-luna",
+      "anthropic/claude-haiku-5.5",
+      "deepseek/deepseek-v4.1-flash"
+    ]
+  },
+  "effort": {
+    "classifier": "low",
+    "reader": "low",
+    "planner": "medium",
+    "judge": "low",
+    "coder": "medium"
+  },
+  "max_output_tokens": {
+    "classifier": 400,
+    "reader": 800,
+    "planner": 2500,
+    "judge": 600,
+    "coder": 5000
+  },
+  "reasoning_allowance": {
+    "minimal": 600,
+    "low": 2000,
+    "medium": 6000,
+    "high": 12000
+  },
+  "thresholds": {
+    "classifier_escalate_below": 0.7,
+    "judge_escalate_below": 0.8,
+    "judge_spot_check": 0.1
+  },
+  "budget": {
+    "max_cost_per_site": 0.15,
+    "max_cost_per_run": 10.0
+  },
+  "max_model_price": {
+    "_doc": "the low-cost rule: dollars per million tokens; llm.ask refuses a model above either",
+    "input": 0.3,
+    "output": 1.0
+  },
+  "code": {
+    "_doc": "AI-written connector code (sandbox.py, stages/s3_code.py)",
+    "max_fetches": 6,
+    "timeout_seconds": 90,
+    "cpu_seconds": 15,
+    "memory_mb": 768,
+    "max_cost_per_site": 0.3
+  },
+  "eval": {
+    "classifier_models": [
+      "anthropic/claude-haiku-5.5",
+      "anthropic/claude-haiku-5.5@none",
+      "openai/gpt-6-luna",
+      "deepseek/deepseek-v4.1-flash",
+      "qwen/qwen4-35b-a3b"
+    ],
+    "max_cost": 3.0,
+    "probe_workers": 24,
+    "llm_workers": 8
+  },
+  "recipes": {
+    "_doc": "step 3a, code only (stages/s3_recipes.py)",
+    "max_candidates": 8,
+    "max_requests": 24,
+    "max_endpoints": 4,
+    "max_docs": 2,
+    "check_ops": 3,
+    "probe_word": "services",
+    "doc_max_bytes": 3000000,
+    "max_files": 3
+  },
+  "planner": {
+    "_doc": "step 3b, planner + executor (PLAN.md 5b, 5c)",
+    "tries": 3,
+    "rounds": 2,
+    "actions_per_round": 6,
+    "max_actions": 12,
+    "max_requests": 40,
+    "reader_chars": 18000,
+    "docs_max": 6,
+    "result_chars": 2500
+  },
+  "spec_run": {
+    "bulk_max_mb": 20,
+    "platform_datasets": 3
+  },
+  "tests": {
+    "_doc": "step 4 (PLAN.md 6); panel: host -> company names expected there (T3)",
+    "max_requests": 40,
+    "broad_terms": [
+      "services",
+      "construction",
+      "inc",
+      "llc",
+      "company"
+    ],
+    "fake_term": "Zqvx Holdings 4417",
+    "panel": {},
+    "max_terms": 3,
+    "min_share": 0.8
+  },
+  "judge": {
+    "_doc": "step 5; terms_unclear: allow_if_robots or park",
+    "terms_unclear": "allow_if_robots",
+    "terms_cache_days": 30,
+    "max_requests": 3,
+    "terms_max_bytes": 1000000,
+    "switch_days": 30,
+    "switch_min_checks": 20,
+    "switch_disagree_above": 0.05
+  },
+  "retest": {
+    "_doc": "step 7",
+    "every_days": 7,
+    "fails_to_break": 2
+  }
+}
