@@ -135,6 +135,9 @@ def main() -> None:
     ap.add_argument("--term", action="append", default=[], help="extra search phrase (repeatable)")
     ap.add_argument("--only-terms", action="store_true", help="search only the --term phrases, not the config name and aliases")
     ap.add_argument("--skip-forms", default=None, help="comma list of forms whose XML is listed but not downloaded ('' = none); default: registry skip_forms")
+    ap.add_argument("--skip-all-files", action="store_true",
+                    help="skip every file of the --skip-forms forms, not only their XML (for outputs that never read those forms,"
+                         " e.g. the string-match sheet)")
     ap.add_argument("--dumps", default=str(sec.px.DUMPS))
     ap.add_argument("--start", default=None, help="first filing date searched (full-text search starts in 2001); default: registry start")
     ap.add_argument("--list-only", action="store_true", help="write the hit list, download nothing")
@@ -178,7 +181,7 @@ def main() -> None:
         print(f"{t!r}: {n} hits, {len(hits)} distinct so far", flush=True)
     def fetch(x) -> tuple:
         """(manifest row, downloaded now?) of one hit; the form's structured XML in skip is not fetched (None)."""
-        if x["form"].upper() in skip and x["file"].lower().endswith(".xml"):
+        if x["form"].upper() in skip and (a.skip_all_files or x["file"].lower().endswith(".xml")):
             return None, False                           # the form's structured XML (N-PORT: nport.py reads it); its HTML documents are read as filings
         if own_form_d(x["form"], x["cik"], own_cik):
             return None, False                           # the company's own Form D notice: in the Form D sheets from the database
@@ -251,7 +254,7 @@ def main() -> None:
                       drop=lambda r: own_form_d(r[1], own_cik_of(r), own_cik))   # an own Form D notice listed by an older run is dropped too
     print(json.dumps({"terms": list(uniq.values()), "short_names": [f"{d[2]} (CIK {d[0]})" for d in defs.values()], "hits": len(hits), "in_manifest": n_man, "from_this_search": len(rows), "downloaded_now": got,
                       "ok": sum(r[-1] == "ok" for r in rows), "failed": sum(r[-1] != "ok" for r in rows),
-                      "skipped": sum(x["form"].upper() in skip and x["file"].lower().endswith(".xml") for x in order), "skip_forms": sorted(skip),
+                      "skipped": sum(x["form"].upper() in skip and (a.skip_all_files or x["file"].lower().endswith(".xml")) for x in order), "skip_forms": sorted(skip),
                       "own_form_d_left_out": sum(own_form_d(x["form"], x["cik"], own_cik) for x in order)}))
 
 

@@ -44,7 +44,7 @@ SSM_CONTAINER = os.environ.get("PX_FORMD_SSM_CONTAINER", "airflow-airflow-schedu
 SSM_CONN = os.environ.get("PX_FORMD_SSM_CONN", "AIRFLOW_CONN_DB_AI4PRIVATE_01_SIT_POOL")
 
 # The read-only extract, run wherever the database is reachable. Prints base64(gzip(json)) between markers.
-_EXTRACT = r'''
+_HEAD = r'''
 import os, json, gzip, base64, datetime
 from decimal import Decimal
 import psycopg2
@@ -61,7 +61,8 @@ def ser(o):
     if isinstance(o, (datetime.date, datetime.datetime)): return o.isoformat()
     if isinstance(o, Decimal): return float(o)
     return o
-S = %(schema)r
+'''
+_FORMD = r'''S = %(schema)r
 accs = "(select accession_number from {S}.filings where cik=%%s)".format(S=S)
 out = {
   "filings":         rows("select * from {S}.filings where cik=%%s order by filing_date".format(S=S), (CIK,)),
@@ -70,10 +71,12 @@ out = {
   "related_persons": rows("select * from {S}.related_persons where accession_number in {A} order by accession_number, seq_key".format(S=S, A=accs), (CIK,)),
   "chains":          rows("select file_num, accession_number, filing_date from {S}.filings where cik=%%s order by file_num, filing_date".format(S=S), (CIK,)),
 }
-print("FORMD_BLOB_START")
+'''
+_TAIL = r'''print("FORMD_BLOB_START")
 print(base64.b64encode(gzip.compress(json.dumps(out, default=ser).encode())).decode())
 print("FORMD_BLOB_END")
 '''
+_EXTRACT = _HEAD + _FORMD + _TAIL
 
 
 def _extract_src(cik: str, dsn: str | None) -> str:
@@ -96,23 +99,23 @@ def _decode_blob(text: str) -> dict:
     return json.loads(gzip.decompress(base64.b64decode("".join(keep))))
 
 
-def fetch_via_dsn(cik: str, dsn: str) -> dict:
+def fetch_via_dsn(cik: str, dsn: str, src: str | None = None) -> dict:
     import io
     import contextlib
 
     buf = io.StringIO()
     g: dict = {}
     with contextlib.redirect_stdout(buf):
-        exec(compile(_extract_src(cik, dsn), "<formd_extract>", "exec"), g)   # noqa: S102  our own source
+        exec(compile(src or _extract_src(cik, dsn), "<formd_extract>", "exec"), g)   # noqa: S102  our own source
     return _decode_blob(buf.getvalue())
 
 
-def fetch_via_ssm(cik: str) -> dict:
+def fetch_via_ssm(cik: str, src: str | None = None) -> dict:
     """Run the extract inside the Airflow container on the SIT host; the DB password never leaves the box."""
     aws = os.environ.get("AWS_CLI") or shutil.which("aws") or str(Path.home() / ".local/bin/aws")
     if not Path(aws).exists() and not shutil.which("aws"):
         raise SystemExit("aws CLI not found (set AWS_CLI or install it); needed to reach the Form D database over SSM")
-    src_b64 = base64.b64encode(_extract_src(cik, None).encode()).decode()
+    src_b64 = base64.b64encode((src or _extract_src(cik, None)).encode()).decode()
     # on the host (as root via sudo): decode the script into the container and run it with the container's python
     tmp = f"/tmp/_formd_extract_{uuid.uuid4().hex}.py"   # one file per run: parallel runs must not overwrite each other's query
     remote = (
@@ -129,6 +132,14 @@ def fetch_via_ssm(cik: str) -> dict:
         cmd = ["script", "-q", "/dev/null", *ssm]
     r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     return _decode_blob(r.stdout + "\n" + r.stderr)
+
+
+def query(body: str, args: dict | None = None) -> dict:
+    """Another read-only extract from the team database, sent the same way as the Form D one. `body` is Python that sets
+    `out` (a dict of JSON values) with rows(sql, params); the values of `args` are in ARGS."""
+    dsn = os.environ.get("PX_FORMD_DSN", "").strip()
+    src = (_HEAD % {"dsn": repr(dsn) if dsn else "None", "conn": SSM_CONN, "cik": ""}) + f"ARGS = json.loads({json.dumps(args or {})!r})\n" + body + "\n" + _TAIL
+    return fetch_via_dsn("", dsn, src) if dsn else fetch_via_ssm("", src)
 
 
 def fetch(cik: str) -> dict:
