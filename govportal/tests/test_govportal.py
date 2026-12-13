@@ -99,6 +99,16 @@ for site, want in [({"host": "data.ny.gov", "api": "Yes", "api_endpoint": "https
                    ({"host": "z.gov", "api": "Yes", "api_endpoint": "x", "access_plan": "API"}, "manual")]:
     check(f"assign {site['host']}", runner.assign(site, st, specs)[0], want)
 
+# 6b. enabled_hosts: only the listed websites are searched; empty = all; --only is not narrowed by it
+_all = {s["host"]: c for s, c, *_ in runner.plan_sites({**st, "enabled_hosts": []})}
+_one = {s["host"]: (c, w) for s, c, _, w in runner.plan_sites({**st, "enabled_hosts": ["api.gleif.org"]})}
+check("enabled_hosts: listed site as before", _one["api.gleif.org"][0], _all["api.gleif.org"])
+check("enabled_hosts: every other site skipped", {v for h, v in _one.items() if h != "api.gleif.org"},
+      {("skip", "not in settings.json enabled_hosts")})
+check("enabled_hosts: --only wins", [c for _, c, *_ in runner.plan_sites({**st, "enabled_hosts": ["api.gleif.org"]},
+                                                                        {"data.ny.gov"})], [_all["data.ny.gov"]])
+check("enabled_hosts: every name is in sites.json", set(st.get("enabled_hosts") or []) - set(_all), set())
+
 
 # 7. REST spec engine with canned answers
 class FakeHttp:
