@@ -4,13 +4,15 @@ For a company, `govportal` goes through the master list of government websites (
 ones of the company's countries, asks each one whether it holds records of the company, and saves what it finds.
 
 It is **isolated from the main pipeline**: nothing in `pipeline/`, `tools/` or `deploy/` imports it. `run_company.py`
-only starts `python -m govportal run <company> --from-pipeline`, which does nothing while the switch is off.
+only starts `python -m govportal run <company> --from-pipeline`, which does nothing while the switch is off (it is on, for the websites in `enabled_hosts`).
 
 ## Switch
 
 | Where | What |
 |---|---|
-| `govportal/settings.json` `"enabled"` | the pipeline step on or off (default **off**) |
+| `govportal/settings.json` `"enabled"` | the pipeline step on or off (now **on**) |
+| `settings.json` `"enabled_hosts"` | only these websites are searched (now 82 websites, the 53 selected sources); an empty list = every website. `--only` is not narrowed by it |
+| `settings.json` `"llm_check"`, `"llm_review"` | the two language-model look-alike checks (now **off**: their default model is costly; set `"model"` before switching them on) |
 | env `PX_GOV_PORTALS=1` / `0` | overrides `"enabled"` |
 | `run_company.py --gov-portals` / `--skip-gov-portals` | on (or never) for one run |
 | `settings.json` `"connectors"` | each connector type on or off (`socrata`, `legistar`, `ckan`, `ods`, `rest`, `html`) |

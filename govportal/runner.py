@@ -99,14 +99,20 @@ def assign(site: dict, settings: dict, specs: dict | None = None) -> tuple[str, 
 
 
 def plan_sites(settings: dict, only: set | None = None, countries: set | None = None) -> list:
-    """(site, connector, spec, reason) for every website; countries: the allowed country codes (None = all)."""
+    """(site, connector, spec, reason) for every website; countries: the allowed country codes (None = all).
+    settings "enabled_hosts": when it lists websites, only those are searched (empty = all). `only` (--only) names
+    websites by hand, so it is not narrowed by that list."""
     specs = spec_hosts()
+    chosen = set() if only else set(settings.get("enabled_hosts") or [])
     out = []
     for s in load_sites():
         if only and s["host"] not in only:
             continue
         if countries is not None and s.get("country") not in countries:
             out.append((s, "other country", "", f"{s.get('country') or 'no country'}: not a country of the company"))
+            continue
+        if chosen and s["host"] not in chosen:
+            out.append((s, "skip", "", "not in settings.json enabled_hosts"))
             continue
         conn, sid, why = assign(s, settings, specs)
         if conn in settings["connectors"] and not settings["connectors"][conn]:
@@ -207,8 +213,9 @@ def run(co: str, only: set | None = None, use_cache: bool = True, terms: list | 
         progress(f"countries searched: {', '.join(sorted(allowed))} ({location.get('source') or 'given'})")
     planned = plan_sites(settings, only, allowed)
     results = {}                                                     # host -> (connector, spec, reason, Outcome)
-    # identity first, so that UEI / EIN / LEI searches can run (only the specs of an allowed country; also with --only)
-    in_scope = {sp for _, conn, sp, _ in plan_sites(settings, None, allowed) if conn == "rest"}
+    # identity first, so that UEI / EIN / LEI searches can run (only the specs of an allowed country; also with --only
+    # or enabled_hosts: FPDS by UEI needs the USAspending lookup even when USAspending itself is not searched)
+    in_scope = {sp for _, conn, sp, _ in plan_sites({**settings, "enabled_hosts": []}, None, allowed) if conn == "rest"}
     ident = [sid for sid, s in rest.SPECS.items() if s.get("stage") == "identity" and sid in in_scope]
     if settings["connectors"].get("rest", True):
         for sid in ident:
