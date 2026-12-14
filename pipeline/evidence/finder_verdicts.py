@@ -23,7 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # pipeline/: paths.py
 import paths as px  # noqa: E402
 
-ACC = re.compile(r"(\d{10}-\d{2}-\d{6})")
+ACC = re.compile(r"(\d{10}-\d{2}-\d{6}|SECWEB-[A-Za-z0-9-]+)")   # SECWEB-: SEC documents without an EDGAR accession (tools/download_sec_comments.py)
 # a drop whose reason is that the excerpt gives no context ("the excerpt only contains the word 'Kalshi' with no context",
 # a name in a list of brokers) says nothing about another organisation: it is no evidence of a look-alike
 UNSURE = re.compile(r"no (?:additional |further |other )?context|without (?:any |further |additional |more )?context|not possible to (?:determine|tell)"
