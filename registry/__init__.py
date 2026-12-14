@@ -12,7 +12,7 @@ from functools import lru_cache
 from pathlib import Path
 
 FILE = Path(os.environ.get("PX_SOURCES", Path(__file__).resolve().parent / "sources.json"))
-KINDS = {"sec_fulltext", "bulk_table", "rest_search"}
+KINDS = {"sec_fulltext", "sec_comments", "bulk_table", "rest_search"}
 MATCH_BY = {"ein", "uei", "crd", "ein_last4", "name", "term"}   # ein_last4: last 4 digits of the tax ID + the name (bulk files without a full EIN)
 TERMS_FROM = {"names", "key_people", "uei", "ein", "crd"}        # what a rest_search asks the API for (one or a list)
 REFRESH = ("never", "if_changed", "days:")
@@ -97,4 +97,6 @@ def check(cfg: dict) -> list[str]:
                         out.append(f"{w}: paging needs a {{page}} placeholder in the url or the body")
             if d.get("kind") == "sec_fulltext" and not (d.get("search_url") and d.get("file_url")):
                 out.append(f"{where}: sec_fulltext needs search_url and file_url")
+            if d.get("kind") == "sec_comments" and not all(d.get(k) for k in ("sro_index_url", "sro_page_prefix", "comments_page_url", "base_url")):
+                out.append(f"{where}: sec_comments needs base_url, sro_index_url, sro_page_prefix and comments_page_url")
     return out

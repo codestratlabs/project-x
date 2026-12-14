@@ -6,10 +6,11 @@ dataset's unique_key and refresh in the registry).
     python tools/download_sources.py kalshi                      # everything switched on in the registry
     python tools/download_sources.py kalshi --only sec           # SEC filings only (= tools/download_filings.py kalshi)
     python tools/download_sources.py kalshi --only dol sbir      # government sources only
-    python tools/download_sources.py kalshi --dumps DIR --years 2023 2024 -- --term "Kalshi Inc"   (after --: options for download_filings.py)
+    python tools/download_sources.py kalshi --dumps DIR --years 2023 2024 --term "Kalshi Inc"   (unknown options go to download_filings.py)
 
 Runners
   tools/download_filings.py   SEC filings -> <PX_DUMPS>/<company>/ + <company>_manifest.csv (as before)
+  tools/download_sec_comments.py  exchanges only: SEC rule filings + comment letters -> the same folder and manifest
   govsources                  DOL, SBIR, SEC IAPD ... -> <PX_WORK>/out/<company>/govsources/ (+ shared bulk files in <PX_WORK>/gov_bulk/)
 A runner that fails is reported and the others still run; the exit code is 1 when any failed.
 """
@@ -32,8 +33,7 @@ def main() -> int:
     ap.add_argument("--dumps", help="SEC filings folder (download_filings.py --dumps)")
     ap.add_argument("--years", nargs="+", type=int, help="years for the yearly government files")
     ap.add_argument("--refresh", action="store_true", help="government bulk files and API answers are fetched again")
-    ap.add_argument("rest", nargs=argparse.REMAINDER, help="after --: extra options for download_filings.py")
-    a = ap.parse_args()
+    a, extra = ap.parse_known_args()                  # any other option goes to download_filings.py (e.g. --term "Kalshi Inc")
     cfg = registry.load()
     wanted = []
     for s in cfg["sources"]:
@@ -47,10 +47,15 @@ def main() -> int:
     failed = []
     if "tools/download_filings.py" in runners:
         cmd = [sys.executable, str(REPO / "tools" / "download_filings.py"), a.company, *(["--dumps", a.dumps] if a.dumps else []),
-               *[x for x in a.rest if x != "--"]]
+               *[x for x in extra if x != "--"]]
         print("== SEC filings: " + " ".join(cmd[1:]), flush=True)
         if subprocess.run(cmd, cwd=REPO).returncode:
             failed.append("sec")
+    if "tools/download_sec_comments.py" in runners:     # after the SEC filings: it adds its rows to the same manifest
+        cmd = [sys.executable, str(REPO / "tools" / "download_sec_comments.py"), a.company, *(["--dumps", a.dumps] if a.dumps else [])]
+        print("== SEC rule filings and comment letters (exchanges only): " + " ".join(cmd[1:]), flush=True)
+        if subprocess.run(cmd, cwd=REPO).returncode:
+            failed.append("sec/comments")
     gov = [f"{s}/{d}" for s, d, r in wanted if r == "govsources"]
     if gov:
         cmd = [sys.executable, "-m", "govsources", "run", a.company, "--sources", *gov,
@@ -58,7 +63,7 @@ def main() -> int:
         print("== government sources: " + " ".join(cmd[1:]), flush=True)
         if subprocess.run(cmd, cwd=REPO).returncode:
             failed.append("govsources")
-    other = runners - {"tools/download_filings.py", "govsources"}
+    other = runners - {"tools/download_filings.py", "tools/download_sec_comments.py", "govsources"}
     if other:
         print(f"WARNING: no runner known for {sorted(other)} (registry runner field)", flush=True)
         failed.extend(sorted(other))

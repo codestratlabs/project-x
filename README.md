@@ -14,6 +14,7 @@ source and a link that opens the filing at that text.
 tools/                          getting the data (SEC client: User-Agent, 5 requests/s, retries)
   download_sources.py           step 0 in one command: every source in registry/sources.json (SEC filings + government sources)
   download_filings.py           EDGAR full-text search on the config's names -> dumps/<company>/ + manifest (addresses from the registry)
+  download_sec_comments.py      exchanges only (SEC SRO list): rule filings + public comment letters -> the same dumps folder and manifest
   build_formd_db.py             the company's own Form D notices -> input/formd/formd.duckdb
   make_companies_file.py        pipeline/config/<company>.json -> company-finder's companies file
   sec_http.py                   shared SEC access

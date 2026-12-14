@@ -47,6 +47,26 @@
      ],
      "refresh": "never",
      "note": "A filed document never changes, so a file already on disk (same accession and file name, not empty) is not fetched again. N-PORT XML is read by pipeline/sources/nport.py; the company's own Form D comes from the Form D database."
+    },
+    {
+     "id": "comments",
+     "title": "Rule filings and public comment letters of an exchange (SEC self-regulatory organisation)",
+     "kind": "sec_comments",
+     "runner": "tools/download_sec_comments.py",
+     "enabled": true,
+     "applies_to": "companies whose name or alias is an organisation on SEC's SRO list (e.g. KalshiEX LLC, Bitnomial Exchange, LLC), or that set company.sec_sro; every other company is skipped",
+     "base_url": "https://www.sec.gov",
+     "sro_index_url": "https://www.sec.gov/rules-regulations/self-regulatory-organization-rulemaking",
+     "sro_page_prefix": "/rules-regulations/self-regulatory-organization-rulemaking/",
+     "comments_page_url": "/rules-regulations/public-comments/{docket}",
+     "file_url": "https://www.sec.gov/files/rules/sro/<sro>/<year>/<release>.pdf and https://www.sec.gov/comments/<docket>/<file>",
+     "folder": "<PX_DUMPS>/<company>/SRO-NOTICE|SRO-EXHIBIT|SEC-COMMENT/SECWEB-<file>_<file>",
+     "manifest": "<PX_DUMPS>/<company>_manifest.csv (rows with accession SECWEB-..., merged with the SEC filings)",
+     "unique_key": [
+      "url"
+     ],
+     "refresh": "never",
+     "note": "Listing pages (SRO page, comments pages) are read at every run because new letters arrive; a document already on disk is not fetched again. Letters SEC filed under another docket are kept when the exchange's comments page lists them."
     }
    ]
   },

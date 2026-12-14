@@ -249,8 +249,12 @@ def main() -> None:
             print(f"  downloaded {got}", flush=True)
         rows.append(row)
     own_cik_of = lambda r: (re.search(r"/edgar/data/(\d+)/", r[5]) or [None, ""])[1] if len(r) > 5 else ""   # noqa: E731  CIK in the sec_url
+    man_path = dumps / f"{a.company}_manifest.csv"
+    other = []                                           # rows of SEC documents without an accession (rule filings, comment letters:
+    if not merge and man_path.exists():                  # tools/download_sec_comments.py) stay in the manifest
+        other = [r for r in list(csv.reader(open(man_path, encoding="utf-8")))[1:] if len(r) > 3 and r[3].startswith("SECWEB-")]
     n_man = write_csv(dumps / f"{a.company}_manifest.csv", ["file", "form", "file_date", "accession", "filer", "sec_url", "index_url", "status"],
-                      rows, lambda r: r[0], merge, lambda r: (r[2], r[3], r[0].split("_", 1)[-1]),
+                      rows + other, lambda r: r[0], merge, lambda r: (r[2], r[3], r[0].split("_", 1)[-1]),
                       drop=lambda r: own_form_d(r[1], own_cik_of(r), own_cik))   # an own Form D notice listed by an older run is dropped too
     print(json.dumps({"terms": list(uniq.values()), "short_names": [f"{d[2]} (CIK {d[0]})" for d in defs.values()], "hits": len(hits), "in_manifest": n_man, "from_this_search": len(rows), "downloaded_now": got,
                       "ok": sum(r[-1] == "ok" for r in rows), "failed": sum(r[-1] != "ok" for r in rows),
