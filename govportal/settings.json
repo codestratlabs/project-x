@@ -134,7 +134,9 @@
   "_note": "company-finder's --llm-disambiguate pass (same prompt and model as the main pipeline); model and limits default to company_finder.config.Config; costs a few cents a company; fail-open"
  },
  "llm_review": {
-  "enabled": false,
+  "enabled": true,
+  "model": "openai/gpt-4.1-nano",
+  "_model_note": "low-cost only: at most $0.30 in / $1.00 out per million tokens (gpt-4.1-nano: $0.10 / $0.40)",
   "_note": "second model review of unsure records with the company card context (automatic keep/drop); fail-open"
  }
 }

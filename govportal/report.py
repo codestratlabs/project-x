@@ -259,7 +259,7 @@ GOV_SITE_SHEET = [("#", "#", 5), ("host", "Website", 30), ("status", "Status", 1
 GOV_REC_SHEET = [("#", "#", 5), ("host", "Website", 28), ("source", "Source", 30),
                  ("title", "Record (as the website shows it)", 50), ("id", "Id", 18), ("date", "Date", 11),
                  ("match", "How it was found", 14), ("matched", "Text naming the company", 50),
-                 ("llm", "Model check", 9), ("review", "Model review (unsure records)", 40),
+                 ("llm", "Model check", 9), ("review", "Model review: the company? (yes/no, confidence, reason)", 45),
                  ("link", "Source (opens the record)", 10)]
 
 

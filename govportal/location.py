@@ -225,7 +225,7 @@ def read_card(cik: str, card: str | None = None) -> dict:
             kind, val = _id_of(r) if mine(r) else ("", "")
             if kind and val not in ids[kind]:
                 ids[kind].append(val)
-        return {"countries": countries, "states": [f"{c}/{s}" for c, s in states], "source": f"company card {path.name}",
+        return {"countries": countries, "states": [f"{c}/{s}" for c, s in states], "source": f"company card {path.name}", "path": str(path),
                 "detail": detail, "company_id": cid, "names": list(dict.fromkeys(names)), "anti": list(dict.fromkeys(anti)),
                 "ids": ids}
     return {"countries": [], "states": [], "source": "", "detail": [], "names": [], "anti": [], "ids": {}}

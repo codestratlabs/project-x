@@ -4,12 +4,14 @@ person's keep/drop review.
 Which records: the first check (llm_check, the main pipeline's look-alike pass) said "yes" with low confidence; or it
 said "no" although the record plainly names the company (the CIHR trial "of the Lungpacer(R) Breathing System"); or
 the company is only mentioned inside a longer text (a coalition letter its CEO co-signed). Identifier and
-organisation-field matches are never reviewed.
+organisation-field matches are never reviewed. Without the first check (llm_check off): every "full-text hit" and "mentions
+name" record, where the website's own search decided and its text may not hold the name.
 
 What the reviewer reads: the company card (canonical and legal names, aliases, former names, executives, directors,
 signatories, principal place of business, website, description, countries) and, for each record, its website, title,
-text, the search that found it and the first check's verdict. It answers keep or drop with a reason. A drop sets the
-record aside ("model review: ..."); a keep restores a record the first check had set aside.
+text, the search that found it and the first check's verdict. It answers keep or drop with a reason. The answer only
+marks the record, in its "review" field ("yes (90): reason" = it is the company, "no (85): reason" = it is not): no
+record is dropped, set aside or restored; a person decides from the mark.
 
 Calls go through company-finder's own OpenRouter client (the main pipeline's), same model, temperature 0, structured
 output. Fail-open: no key or an error changes nothing. Switch: settings.json "llm_review".
@@ -55,13 +57,15 @@ def _schema(n: int) -> dict:
                            "keep": {"type": "boolean"}, "confidence": {"type": "integer"}}}}}}}
 
 
-def card_context(co: str, cfg: dict, company_row) -> str:
-    """The company card as text: the card file's Company_Card_View row (by CIK), the config and company-finder's row."""
+def card_context(co: str, cfg: dict, company_row, company=None) -> str:
+    """The company card as text: the card file's Company_Card_View row (by CIK; the --card file when one was given),
+    what location.read_card took from it (any layout), the config and company-finder's row."""
     from openpyxl import load_workbook
     from .location import _rows, card_files
     cik = str((cfg.get("company") or {}).get("cik") or "").lstrip("0")
     view = {}
-    for path in card_files():
+    card = getattr(company, "card", None) or {}
+    for path in card_files(card.get("path") or None):
         if not path.exists():
             continue
         try:
@@ -77,15 +81,26 @@ def card_context(co: str, cfg: dict, company_row) -> str:
             "fd_executive_officers", "fd_directors", "fd_promoters", "fd_signatories", "fd_first_filing_date",
             "fd_last_filing_date", "CIKs"]
     lines = [f"{k}: {str(view[k])[:400]}" for k in keys if view.get(k) not in (None, "")]
+    if card.get("names"):
+        lines.append(f"names of the company and its group entities: {'; '.join(card['names'])}")
+    if card.get("anti"):
+        lines.append(f"NOT the company (other organisations with similar names): {'; '.join(card['anti'])}")
+    if any((card.get("ids") or {}).values()):
+        lines.append("identifiers: " + "; ".join(f"{k.upper()} {', '.join(v)}" for k, v in card["ids"].items() if v))
     lines += [f"known names: {'; '.join(dict.fromkeys([company_row.canonical_name, *company_row.aliases]))}",
-              f"description: {company_row.description or '(none on file)'}",
-              f"countries: {', '.join(cfg.get('countries') or [])}; states: {', '.join(cfg.get('states') or [])}"]
+              f"description: {company_row.description or '(none on file)'}"]
+    if card.get("countries"):
+        lines.append(f"countries: {', '.join(card['countries'])}; states: {', '.join(card.get('states') or [])}")
+    else:
+        lines.append(f"countries: {', '.join(cfg.get('countries') or [])}; states: {', '.join(cfg.get('states') or [])}")
     return "Company card:\n" + "\n".join(lines)
 
 
 def unsure(r: dict, names: list) -> bool:
-    if r["match"] in ("id match", "field match") or not r.get("llm"):
+    if r["match"] in ("id match", "field match"):
         return False
+    if not r.get("llm"):                                # no first check (llm_check off): the weak matches, where the
+        return r["match"] in ("full-text hit", "mentions name")   # website's own search decided and the name may not be there
     text = (r.get("title") or "") + " " + (r.get("matched") or "") + " " + json.dumps(r.get("raw"), default=str)[:4000]
     named = any(re.search(rf"(?<!\w){re.escape(n)}(?!\w)", text, re.I) for n in names if n)
     if r["llm"] == "no":
@@ -108,7 +123,7 @@ def review(results: dict, company, settings: dict, progress=print) -> dict:
         from .llm_check import _cfg, company_row
         cfg = _cfg(company.key)
         comp, _ = company_row(company.key, loader)
-        card = card_context(company.key, cfg, comp)
+        card = card_context(company.key, cfg, comp, company)
         model = st.get("model") or config.Config().llm_model
     except Exception as e:                               # noqa: BLE001
         progress(f"model review unavailable ({type(e).__name__}: {str(e)[:120]}): skipped")
@@ -127,8 +142,9 @@ def review(results: dict, company, settings: dict, progress=print) -> dict:
     def ask(batch):
         lines = [card, "", "Records:"]
         for i, (_, r) in enumerate(batch):
-            lines.append(f"  Record {i}: {excerpt(r, names)}\n    First check: {r.get('llm')}"
-                         f" ({(r.get('set_aside') or r.get('llm_reason') or '')[:200]})")
+            first = (f"{r.get('llm')} ({(r.get('set_aside') or r.get('llm_reason') or '')[:200]})" if r.get("llm")
+                     else "not run (the website's own search returned it; its text may not contain the name)")
+            lines.append(f"  Record {i}: {excerpt(r, names)}\n    First check: {first}")
         payload = {"model": model, "temperature": 0, "response_format": {"type": "json_schema", "json_schema": _schema(len(batch))},
                    "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": "\n".join(lines)}]}
         try:
@@ -148,16 +164,7 @@ def review(results: dict, company, settings: dict, progress=print) -> dict:
                 failed += 1
                 r["review"] = "unverified"
                 continue
-            r["review"] = f"{'keep' if v['keep'] else 'drop'} ({v.get('confidence')}): {v.get('reason', '')}"[:400]
-            if v["keep"]:
-                kept += 1
-                if r["match"] == "look-alike":
-                    r["match"], r["set_aside"] = r.get("match0") or "mentions name", ""
-            else:
-                dropped += 1
-                r.setdefault("match0", r["match"])
-                r["match"], r["set_aside"] = "look-alike", f"model review (company card): {v.get('reason', '')}"[:400]
-    for o in {id(o): o for o, _ in todo}.values():
-        o.status = "data" if any(x["match"] != "look-alike" for x in o.records) else o.empty()
-    progress(f"model review: {kept} kept, {dropped} dropped, {failed} unverified")
+            r["review"] = f"{'yes' if v['keep'] else 'no'} ({v.get('confidence')}): {v.get('reason', '')}"[:400]
+            kept, dropped = kept + bool(v["keep"]), dropped + (not v["keep"])   # a mark only: nothing is dropped
+    progress(f"model review: {kept} marked yes, {dropped} marked no, {failed} unverified (all records kept)")
     return {"enabled": True, "reviewed": len(todo), "kept": kept, "dropped": dropped, "unverified": failed, "model": model}

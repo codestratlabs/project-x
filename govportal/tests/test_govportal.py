@@ -575,6 +575,9 @@ check4("review: mention only", _lr.unsure({"match": "mentions name", "llm": "yes
 check4("review: firm yes", _lr.unsure({"match": "name match", "llm": "yes", "llm_conf": 95, "title": "x"}, _nm), False)
 check4("review: facts never", _lr.unsure({"match": "field match", "llm": "no", "title": "Lungpacer"}, _nm), False)
 check4("review: off", _lr.review({}, None, {"llm_review": {"enabled": False}}), {"enabled": False})
+check4("review without a first check: full-text hit", _lr.unsure({"match": "full-text hit", "title": "x"}, _nm), True)
+check4("review without a first check: name match", _lr.unsure({"match": "name match", "title": "x"}, _nm), False)
+check4("review without a first check: id match", _lr.unsure({"match": "id match", "title": "x"}, _nm), False)
 
 # the client workbook gets only real records; set-aside rows stay in govportal's own files
 with tempfile.TemporaryDirectory() as _td:

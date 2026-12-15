@@ -101,6 +101,7 @@ class Company:
     others: list = field(default_factory=list)   # longer names company-finder judged other organisations (main pipeline)
     countries: list = field(default_factory=list)   # the company's country codes, when known (runner.run)
     card_names: list = field(default_factory=list)  # its own and its group entities' names in the company card
+    card: dict = field(default_factory=dict)        # location.read_card's answer (for the model review)
 
     def own_entity(self, name: str) -> bool:
         """The name is one of the company's or its group entities' registered names in the company card (legal forms
@@ -342,6 +343,7 @@ def apply_card(company: Company, card: dict, add_terms: bool = True) -> str:
     (only those that contain the company's name, "Horizon 3 Healthcare"); its own and group entities' names, never set
     aside as other organisations. Returns one line for the log, "" when the card adds nothing."""
     names, anti, ids = card.get("names") or [], card.get("anti") or [], card.get("ids") or {}
+    company.card = card
     if not (names or anti or any(ids.values())):
         return ""
     added = {}
