@@ -295,6 +295,28 @@ def _main_sheet():
         return None
 
 
+def searches(sites: list, real: list) -> list:
+    """One row per search, not per website: the websites one search covers (GovInfo: api.govinfo.gov, congress.gov,
+    govinfo.gov) share its row, and each real record is counted once, on the first row whose websites found it (a record
+    two searches found, merged into one, is not counted twice), so the Records column adds up to the records sheet."""
+    groups = {}
+    for s in sites:
+        g = groups.setdefault((s.get("connector", ""), s.get("spec") or s["host"]), {**s, "hosts": []})
+        g["hosts"].append(s["host"])
+        if s["status"] == "data":
+            g["status"] = "data"
+    rows = sorted(groups.values(), key=lambda g: (STATUS_ORDER.index(g["status"]) if g["status"] in STATUS_ORDER else 99,
+                                                 -int(g["records"]) if str(g.get("records") or "").isdigit() else 0, g["hosts"][0]))
+    left = list(real)
+    for g in rows:
+        mine = [r for r in left if set(g["hosts"]) & set((r.get("host") or "").split(", "))]
+        left = [r for r in left if r not in mine]
+        g["records"], g["host"] = len(mine), ", ".join(g["hosts"])
+        if not mine and g["status"] == "data":
+            g["note"] = ("its records were also found by another search and are counted there; " + (g.get("note") or "")).rstrip("; ")
+    return rows
+
+
 def add_to_workbook(workbook: Path, co: str) -> int:
     """Gov portal sheets in the findings workbook, from the last run's files (earlier Gov portal sheets replaced)."""
     import openpyxl
@@ -309,7 +331,7 @@ def add_to_workbook(workbook: Path, co: str) -> int:
     real = [r for r in recs if r.get("match") != "look-alike"]
     main_sheet = _main_sheet()
     if main_sheet:                       # the findings workbook's own sheet writer: same header, fonts, "#", "open" links
-        main_sheet(wb, "Gov portals", GOV_SITE_SHEET, [{**x, "link": x.get("first_url", "")} for x in with_data])
+        main_sheet(wb, "Gov portals", GOV_SITE_SHEET, [{**x, "link": x.get("first_url", "")} for x in searches(with_data, real)])
         main_sheet(wb, "Gov portal records", *gov_rec_rows(recs))
     else:                                # fallback (the pipeline's writer not available): govportal's own sheets
         _sheet(wb.create_sheet("Gov portals"), SITE_COLS, with_data, W)
