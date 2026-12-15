@@ -214,6 +214,11 @@
    "from": 1,
    "to": 52,
    "pad": 2
+  },
+  "entries": {
+   "block": "<div class=\"list_item1\">",
+   "item": "<div class=\"list_item2\">",
+   "id": ">\\s*([A-Z]{0,2}[\\d,]{6,10})\\s*</a>"
   }
  },
  "nist_cmvp": {

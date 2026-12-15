@@ -595,5 +595,97 @@ check4("records.csv: real only", [r["id"] for r in _recs_csv], ["R1"])
 check4("set_aside.csv: the junk with its reason", [(r["id"], r["set_aside"]) for r in _aside_csv], [("J1", "model: aerospace")])
 check4("summary counts", (_sum["records"], _sum["set_aside"]), (1, 1))
 
+# ---------------------------------------------------------------- result fixes (19 sources, Horizon3.ai and Lungpacer)
+from govportal.connectors import bulk as _bulk  # noqa: E402
+from govportal.runner import screen as _screen  # noqa: E402
+
+# a. every spelling of a name is searched; the same words only once; the limit counts names, not spellings
+check4("terms: both spellings", core.terms_of(["Horizon3 AI", "Horizon3", "Horizon 3 AI"], 2), ["Horizon3 AI", "Horizon 3 AI", "Horizon3"])
+check4("terms: same words once", core.terms_of(["Kalshi", "Kalshi Inc", "Kalshi, Inc.", "KalshiEX"], 2), ["Kalshi", "Kalshi Inc"])
+check4("terms: two names", core.terms_of(["Lungpacer", "Lungpacer", "AeroPace"], 2), ["Lungpacer", "AeroPace"])
+
+# b. organisations that share only the short name
+h3 = Company("horizon3_ai", "Horizon3 AI", re.compile(r"horizon ?3", re.I), ["Horizon3 AI", "Horizon 3 AI", "Horizon3"],
+             {"lei": []}, [], ["US"])
+for nm, ctry, other in [("Horizon3 Global Master Fund Ltd.", "KY", True), ("HORIZON3 INVESTMENT MANAGEMENT LLP", "GB", True),
+                        ("Horizon3 A/S", "DK", True), ("Horizon3 Group Limited", "GB", True), ("Horizon3 Innovation KL", "HU", True),
+                        ("GALAXY PLUS FUND - HORIZON3 MASTER FUND (577) LLC", "US", True), ("HORIZON 3 AI, INC.", "US", False),
+                        ("Horizon3.ai, Inc.", "US", False), ("Horizon3 LLC", "US", False)]:
+    check4(f"register name {nm}", bool(core.other_org(nm, h3, True, ctry)), other)
+for tx, other in [("HORIZON3D LLC", True), ("www.horizon365ems.com", True), ("https://www.horizon3.ai/", False),
+                  ("HORIZON3AI", False), ("Horizon 3 AI, Inc.", False), ("Contract with Horizon3 Inc", False),
+                  ("Horizon3 finds a flaw in a firewall", False), ("HORIZON3 INVESTMENT MANAGEMENT LLP", True)]:
+    check4(f"text {tx}", bool(core.set_aside(tx, h3)), other)
+for nm, rx_, tm_ in [("Kalshi", r"\bkalshi", ["Kalshi", "Kalshi Inc"]), ("Databricks", "data ?bricks?", ["Databricks"]),
+                     ("Lungpacer", "lungpacer", ["Lungpacer", "AeroPace"])]:
+    c_ = Company("x", nm, re.compile(rx_, re.I), tm_, {}, [], ["US"])
+    for own in (f"{nm} Federal LLC", f"{nm}EX LLC", f"{nm} UK Limited", f"{nm} Medical USA Inc."):
+        check4(f"own entity kept {own}", (core.other_org(own, c_, True, "GB"), core.set_aside(own, c_)), ("", ""))
+
+
+class _Canned:
+    """Answers by a part of the URL or of the JSON body: (status, data); requests are logged."""
+    def __init__(self, answers):
+        self.answers, self.log = answers, []
+
+    def allowed(self, url):
+        return True
+
+    def request(self, method, url, body=None, **kw):
+        self.log.append((url, body))
+        for part, (stt_, data) in self.answers:
+            if part in url + json.dumps(body or ""):
+                return Resp(url, stt_, data if isinstance(data, bytes) else json.dumps(data).encode())
+        return Resp(url, 200, b"{}")
+
+
+def _lei(i, name, c):
+    return {"id": i, "attributes": {"entity": {"legalName": {"name": name}, "legalAddress": {"country": c}}, "registration": {}}}
+
+
+o = rest.run_spec("gleif", Ctx(_Canned([("lei-records", (200, {"data": [_lei("LEI-FUND", "Horizon3 Global Master Fund Ltd.", "KY"),
+                  _lei("LEI-DK", "Horizon3 A/S", "DK"), _lei("LEI-OWN", "HORIZON 3 AI, INC.", "US")]}))]), h3))
+_screen(o, h3)
+check4("gleif: only the company's LEI", h3.ids["lei"], ["LEI-OWN"])
+check4("gleif: the others set aside", sorted(r["id"] for r in o.records if r["match"] == "look-alike"), ["LEI-DK", "LEI-FUND"])
+
+# c. failed requests are told, not read as "no data"
+rest.SPECS["t_fail"] = {"title": "t", "hosts": ["f.test"], "auth": {"type": "query", "env": "PX_TEST_NO_SUCH_KEY", "demo": "DEMO_KEY"},
+                        "requests": [{"url": "https://f.test/a?q={term}&k={key}", "items": "data", "title": "t"}]}
+o = rest.run_spec("t_fail", Ctx(_Canned([("q=Horizon3%20AI", (200, {"data": []})), ("f.test", (429, {}))]), h3))
+check4("refused requests: incomplete", (o.status, o.failed, "2 of 3 requests failed (HTTP 429 x2)" in o.note, "demo key" in o.note),
+       ("incomplete", 2, True, True))
+o = rest.run_spec("t_fail", Ctx(_Canned([("q=Horizon3%20AI", (200, {"data": [{"t": "Horizon3 AI"}]})), ("f.test", (429, {}))]), h3))
+check4("data with refused requests", (o.status, o.failed), ("data", 2))
+o = rest.run_spec("t_fail", Ctx(_Canned([("f.test", (200, {"data": []}))]), h3))
+check4("all answered: no data", (o.status, o.failed, o.note), ("no data", 0, ""))
+o = rest.run_spec("t_fail", Ctx(_Canned([("f.test", (429, {}))]), h3))
+check4("all refused: blocked", o.status, "blocked")
+check4("warning line", _report.incomplete_warning([{"host": "a", "failed": 2, "status": "incomplete"}, {"host": "b", "failed": "1", "status": "data"},
+       {"host": "c", "failed": 0, "status": "no data"}]).startswith("WARNING: requests failed on 2 website(s)"), True)
+check4("no warning when all answered", _report.incomplete_warning([{"host": "c", "failed": 0, "status": "no data"}]), "")
+
+# d. trademark records carry the mark, the serial number, the date and a link
+_tm = {"hits": {"hits": [{"id": "90977472", "source": {"wordmark": "NODEZERO", "ownerName": ["Horizon 3 AI, Inc. (CORPORATION; DELAWARE, USA)"],
+                                                       "filedDate": "2021-06-07T00:00:00"}}]}}
+c_ = _Canned([("Horizon 3 AI", (200, _tm))])
+o = rest.run_spec("uspto_tmsearch", Ctx(c_, h3))
+check4("trademark fields", [(r["title"], r["id"], r["date"][:10], "90977472" in r["link"]) for r in o.records],
+       [("NODEZERO", "90977472", "2021-06-07", True)])
+
+# e. patent index: one whole record per patent number, the entry with the invention's title when there is one
+_gz = (b'<div class="list_item1"><a name="HANLEY">Hanley, Z; and Horseman, J, to Horizon 3 AI, Inc.</a> Cookie compromise '
+       b'<a href="../html/US12739101.html">12739101</a> Cl.&#xa0;H04L&#xa0;9/0822.</div>'
+       b'<div class="list_item1">Horizon 3 AI, Inc.: See--</div><div class="list_item2">' + b"Long, Inventor Name; " * 30 +
+       b'<a href="../html/US12786225.html">12786225</a> Cl. H04L.</div><div class="list_item2">Sunkavally, N '
+       b'<a href="../html/US12785932.html">12785932</a> Cl. H04L.</div><div class="list_item2">Hanley, Z '
+       b'<a href="../html/US12739101.html">12739101</a> Cl. H04L.</div>'
+       b'<div class="list_item1">Horizon Therapeutics: See--</div><div class="list_item2">X <a href="../html/US1.html">12778954</a></div>')
+o = html.run_spec("uspto_patentee_index", Ctx(_Canned([("week07", (200, _gz))]), h3))
+check4("patents: every number once", sorted(r["id"] for r in o.records), ["12739101", "12785932", "12786225"])
+check4("patents: the titled entry kept", ["Cookie compromise" in r["title"] for r in o.records if r["id"] == "12739101"], [True])
+check4("patents: link", [r["link"] for r in o.records if r["id"] == "12785932"],
+       ["https://patentsgazette.uspto.gov/week07/OG/html/US12785932.html"])
+
 print("\n".join(fails4) if fails4 else "review-fix checks passed")
 sys.exit(1 if (fails or fails2 or fails3 or fails4) else 0)

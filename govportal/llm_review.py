@@ -158,6 +158,6 @@ def review(results: dict, company, settings: dict, progress=print) -> dict:
                 r.setdefault("match0", r["match"])
                 r["match"], r["set_aside"] = "look-alike", f"model review (company card): {v.get('reason', '')}"[:400]
     for o in {id(o): o for o, _ in todo}.values():
-        o.status = "data" if any(x["match"] != "look-alike" for x in o.records) else "no data"
+        o.status = "data" if any(x["match"] != "look-alike" for x in o.records) else o.empty()
     progress(f"model review: {kept} kept, {dropped} dropped, {failed} unverified")
     return {"enabled": True, "reviewed": len(todo), "kept": kept, "dropped": dropped, "unverified": failed, "model": model}

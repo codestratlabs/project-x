@@ -81,7 +81,7 @@ redacted), `identity.json`, `summary.json`, `<Name>_gov_portals.xlsx`. With `--w
 "Gov portals" and "Gov portal records" sheets. Answers are cached for 7 days in `<PX_DATA>/govportal_cache/`
 (`PX_GOV_CACHE`); `--no-cache` asks again.
 
-Statuses: `data`, `no data`, `blocked` (403/429 to every request), `unreachable`, `needs key`, `needs identifier`,
+Statuses: `data`, `no data` (every request was answered), `incomplete` (nothing found, but some requests failed), `blocked` (403/429 to every request), `unreachable`, `needs key`, `needs identifier`,
 `no API`, `robots.txt`, `error`, `manual`, `skip`, `other country`.
 
 ## Keys (optional, free sign-up; environment or company-finder/.env, never written to an output)

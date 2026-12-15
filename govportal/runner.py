@@ -178,7 +178,7 @@ def screen(o: Outcome, co) -> Outcome:
     if n:
         o.note = (o.note + "; " if o.note else "") + f"{n} look-alike record(s) set aside"
         if n == len(o.records):
-            o.status = "no data"
+            o.status = o.empty()
     return o
 
 
@@ -209,6 +209,7 @@ def run(co: str, only: set | None = None, use_cache: bool = True, terms: list | 
     ctx = Ctx(http, company, settings)
     t0 = time.time()
     allowed = allowed_countries(location["countries"], settings) if location else None
+    company.countries = [str(c).upper() for c in (location or {}).get("countries") or []]
     if allowed is not None:
         progress(f"countries searched: {', '.join(sorted(allowed))} ({location.get('source') or 'given'})")
     planned = plan_sites(settings, only, allowed)

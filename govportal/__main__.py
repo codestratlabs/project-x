@@ -92,6 +92,8 @@ def cmd_run(a) -> int:
     by = Counter(o.status for *_, o in res["results"].values())
     print(f"{res['company'].name}: {len(res['results'])} websites in {res['seconds']} s, {len(res['requests'])} requests; "
           + ", ".join(f"{k} {v}" for k, v in by.most_common()))
+    if warn := report.incomplete_warning(report.rows(res)[0]):
+        print(warn)
     print(f"-> {d}")
     handed_off(a.company, report)
     if a.workbook:
@@ -99,9 +101,19 @@ def cmd_run(a) -> int:
         if wb.exists():
             n = report.add_to_workbook(wb, a.company)
             print(f"added Gov portals sheets ({n} records) to {wb}")
+            sources_sheet(a.company, wb)
         else:
             print(f"WARNING: workbook not found: {wb}")
     return 0
+
+
+def sources_sheet(co: str, wb: Path) -> None:
+    """The workbook's Sources sheet again, now with this run's results: the pipeline's own script, in its own process
+    (run_company.py runs it after `govportal add`; this is for the times govportal adds its sheets itself)."""
+    import subprocess
+    script = Path(__file__).resolve().parents[1] / "pipeline" / "sources_sheet.py"
+    if script.exists() and subprocess.run([sys.executable, str(script), co, str(wb)]).returncode:
+        print("WARNING: could not update the Sources sheet of the workbook")
 
 
 def handed_off(co: str, report) -> None:
@@ -119,6 +131,7 @@ def handed_off(co: str, report) -> None:
     if wb.exists():
         n = report.add_to_workbook(wb, co)
         print(f"added Gov portals sheets ({n} records) to {wb} (handed off by the pipeline)")
+        sources_sheet(co, wb)
     else:
         print(f"WARNING: handed-off workbook not found: {wb}")
     f.unlink(missing_ok=True)
@@ -136,6 +149,9 @@ def cmd_add(a) -> int:
         return 1
     n = report.add_to_workbook(wb, a.company)
     print(f"added Gov portals sheets ({n} records) to {wb}")
+    import csv
+    if warn := report.incomplete_warning(list(csv.DictReader(open(d / "websites.csv", encoding="utf-8")))):
+        print(warn)
     return 0
 
 

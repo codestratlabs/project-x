@@ -9,7 +9,8 @@
   identity.json     the identifiers used (CIK, EIN, UEI, LEI) and the search terms
   summary.json      counts by status and connector type, run time, switch state
   <Name>_gov_portals.xlsx   Summary, Websites, Records, Requests
-add_to_workbook() puts two sheets in the findings workbook: "Gov portals" (websites with data) and "Gov portal records"
+add_to_workbook() puts two sheets in the findings workbook: "Gov portals" (websites with data, and those
+with failed requests and no data: status "incomplete") and "Gov portal records"
 (the real records).
 """
 from __future__ import annotations
@@ -45,10 +46,10 @@ def clean(v):
     return BAD.sub(" ", v) if isinstance(v, str) else v
 
 
-STATUS_ORDER = ["data", "no data", "blocked", "unreachable", "needs key", "needs identifier", "no API", "robots.txt",
+STATUS_ORDER = ["data", "incomplete", "no data", "blocked", "unreachable", "needs key", "needs identifier", "no API", "robots.txt",
                 "error", "manual", "skip", "other country"]
 SITE_COLS = ["host", "status", "records", "returned", "connector", "spec", "country", "state", "government", "owner",
-             "level", "jurisdiction", "category", "requests", "http", "first_url", "note", "reason"]
+             "level", "jurisdiction", "category", "requests", "failed", "http", "first_url", "note", "reason"]
 REC_COLS = ["host", "connector", "source", "match", "llm", "review", "title", "id", "date", "link", "matched", "request_url"]
 
 
@@ -108,7 +109,7 @@ def rows(res: dict) -> tuple[list, list]:
                       "connector": conn, "spec": spec, "country": s.get("country", ""), "state": s.get("state", ""),
                       "government": s.get("government", ""), "owner": s.get("owner", ""),
                       "level": s.get("level", ""), "jurisdiction": s.get("jurisdiction", ""),
-                      "category": s.get("category", ""), "requests": o.requests,
+                      "category": s.get("category", ""), "requests": o.requests, "failed": o.failed,
                       "http": " ".join(f"{k}x{v}" for k, v in sorted(http.items())), "first_url": redact(o.first_url),
                       "note": o.note, "reason": why})
         by_outcome.setdefault(id(o), (o, conn, []))[2].append(host)
@@ -136,6 +137,22 @@ def rows(res: dict) -> tuple[list, list]:
     recs = [{k: (clean(v) if k != "raw" else v) for k, v in x.items()} for x in recs]
     sites.sort(key=lambda x: (STATUS_ORDER.index(x["status"]) if x["status"] in STATUS_ORDER else 99, -x["records"], x["host"]))
     return sites, recs
+
+
+def incomplete(sites: list) -> list:
+    """Websites where some requests failed: their records, or the lack of any, may be incomplete."""
+    return [x["host"] for x in sites if int(x.get("failed") or 0) and x["status"] in ("data", "incomplete")]
+
+
+def incomplete_warning(sites: list) -> str:
+    """One line for the log and the pipeline's output; "" when every request was answered."""
+    bad = incomplete(sites)
+    if not bad:
+        return ""
+    none = [x["host"] for x in sites if x["status"] == "incomplete"]
+    return (f"WARNING: requests failed on {len(bad)} website(s), their results may be incomplete"
+            + (f"; {len(none)} of them returned nothing: {', '.join(none[:8])}{' ...' if len(none) > 8 else ''}" if none else "")
+            + " (see the note in websites.csv)")
 
 
 def write(res: dict) -> Path:
@@ -172,6 +189,7 @@ def write(res: dict) -> Path:
                "websites_in_scope": sum(1 for s in sites if s["status"] != "other country"),
                "seconds": res["seconds"], "websites": len(sites), "records": len(recs), "set_aside": len(aside),
                "requests": len(res["requests"]), "from_cache": sum(1 for r in res["requests"] if r["cache"]),
+               "incomplete": incomplete(sites),
                "by_status": dict(Counter(s["status"] for s in sites)),
                "by_connector": {c: dict(Counter(s["status"] for s in sites if s["connector"] == c))
                                 for c in sorted({s["connector"] for s in sites})},
@@ -188,7 +206,7 @@ def _sheet(ws, cols: list, data: list, widths: dict | None = None) -> None:
     ws.append(cols)
     for c in ws[1]:
         c.fill, c.font = PatternFill("solid", fgColor="1F3864"), Font(color="FFFFFF", bold=True)
-    fills = {"data": "C6EFCE", "blocked": "FFC7CE", "needs key": "FFF2CC", "needs identifier": "FFF2CC", "error": "FFC7CE"}
+    fills = {"data": "C6EFCE", "incomplete": "FFEB9C", "blocked": "FFC7CE", "needs key": "FFF2CC", "needs identifier": "FFF2CC", "error": "FFC7CE"}
     for r in data:
         ws.append([clean("" if r.get(c) is None else str(r.get(c))[:32000]) if not isinstance(r.get(c), (int, float))
                    else r.get(c) for c in cols])
@@ -219,7 +237,7 @@ def xlsx(path: Path, summary: dict, sites: list, recs: list, reqs: list) -> None
     s = wb.active
     s.title = "Summary"
     for k in ("company", "countries", "location", "websites", "websites_in_scope", "records", "set_aside", "requests",
-              "from_cache",
+              "incomplete", "from_cache",
               "seconds", "switch"):
         s.append([k, str(summary[k])])
     s.append([])
@@ -234,7 +252,7 @@ def xlsx(path: Path, summary: dict, sites: list, recs: list, reqs: list) -> None
 
 
 # Gov sheets in the findings workbook, in the layout of its other sheets: (key, header, width) as findings_excel.py
-GOV_SITE_SHEET = [("#", "#", 5), ("host", "Website", 30), ("records", "Records", 8), ("country", "Country", 8),
+GOV_SITE_SHEET = [("#", "#", 5), ("host", "Website", 30), ("status", "Status", 11), ("records", "Records", 8), ("country", "Country", 8),
                   ("state", "State", 7), ("owner", "Owner", 30), ("category", "Data category", 26),
                   ("connector", "How it was searched", 12), ("spec", "Search", 22), ("note", "Note", 50),
                   ("link", "Search (opens it)", 10)]
@@ -265,7 +283,7 @@ def add_to_workbook(workbook: Path, co: str) -> int:
     for name in ("Gov portals", "Gov portal records"):
         if name in wb.sheetnames:
             del wb[name]
-    with_data = [s for s in sites if s["status"] == "data"]
+    with_data = [s for s in sites if s["status"] in ("data", "incomplete")]     # "incomplete": requests failed, nothing found
     real = [r for r in recs if r.get("match") != "look-alike"]
     main_sheet = _main_sheet()
     if main_sheet:                       # the findings workbook's own sheet writer: same header, fonts, "#", "open" links

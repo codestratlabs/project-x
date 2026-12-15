@@ -313,6 +313,8 @@
     "provides": {
      "lei": "id"
     },
+    "registered_name": true,
+    "country": "attributes.entity.legalAddress.country",
     "label": "LEI records"
    }
   ]
@@ -908,7 +910,7 @@
   ],
   "requests": [
    {
-    "url": "https://api.publicrecords.copyright.gov/search_service_external/simple_search_dsl?query={term}&field_type=keyword&page_number=1&records_per_page=100",
+    "url": "https://api.publicrecords.copyright.gov/search_service_external/simple_search_dsl?query=%22{term}%22&field_type=keyword&page_number=1&records_per_page=100",
     "items": "data",
     "match": "api",
     "title": "hit.title_concatenated|hit.title",
@@ -2361,9 +2363,10 @@
      ]
     },
     "items": "hits.hits",
-    "title": "_source.wordmark",
-    "id": "_id",
-    "date": "_source.filedDate",
+    "title": "source.wordmark|_source.wordmark",
+    "id": "id|_id",
+    "date": "source.filedDate|_source.filedDate",
+    "link": "https://tsdr.uspto.gov/#caseNumber={id|_id}&caseType=SERIAL_NO&searchType=statusSearch",
     "label": "trademarks by owner"
    }
   ]

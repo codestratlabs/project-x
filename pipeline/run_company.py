@@ -22,6 +22,8 @@ Steps
   6. Form D (db)     sources/formd_db.py --cached: the same database rows added to the workbook as three sheets
                      (in_FORMD_filings, in_FORMD_offerings, in_FORMD_people). --skip-formd-db skips steps 1b and 6 and
                      keeps the local Form D DuckDB (--formd-db); a database failure is a warning. N-PORT is unchanged.
+  7. Sources sheet  sources_sheet.py: one list of every source, main (S1-S6) and government (#1-53), with what each
+                     found for the company and the sheet or folder its records are in (after the Gov portals merge)
 Optional (--gov-sources)
   govsources         python -m govsources run <company>: DOL Form 5500, SBIR awards, SEC IAPD by identifier, configured in
                      govsources/sources.json; writes only <PX_WORK>/out/<company>/govsources/ (not yet in the workbook)
@@ -136,6 +138,9 @@ def main() -> int:
     if formd_ok:                                        # the same database rows -> 3 client sheets in the workbook
         run("sources/formd_db.py", co, "--cik", a.cik, "--cached", "--workbook", str(wb))
     finish_govportal(gov, co, wb, a.gov_timeout)
+    print(f"== sources_sheet.py {co} {wb}", flush=True)  # every source of both pipelines: status, records, where
+    if subprocess.run([sys.executable, str(HERE / "sources_sheet.py"), co, str(wb)]).returncode:
+        print("WARNING: could not add the Sources sheet to the workbook", flush=True)
     return 0
 
 
