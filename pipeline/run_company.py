@@ -1,42 +1,5 @@
 #!/usr/bin/env python3
-"""One command for a company, after its filings are downloaded and string-matched (see README): structured records,
-the rule-based evidence, the indirect mentions (language model, only with --indirect) and the findings workbook.
-The same script runs for every company; everything company-specific is in pipeline/config/<company>.json.
-
-    python pipeline/run_company.py databricks --cik 0001587468 --name "Databricks, Inc." --dest <folder for the workbook>
-    python pipeline/run_company.py kalshi --config <kalshi.json> --dest <folder>   (one JSON for every step and for
-        govportal; --cik and --name default to the JSON's company.cik and company.legal_name, else name)
-        [--indirect] [--skip-records] [--skip-scan] [--skip-prepare] [--skip-formd-db]
-
-Steps
-  1. records         sources/records.py: N-PORT price marks, DOL Form 5500 rows
-                     sources/formd_db.py --records: Form D from the team database (schema pipeline_sit), not a local extract
-  2. evidence        evidence/evidence_tables -> evidence_build -> evidence_holdings -> validate_all
-                     -> evidence_holdings --use-validation -> evidence_facts -> locate -> written_proof   (no model)
-                     (prose_reader runs right after the scan: each mention not in a table is read again by the filing's
-                     structure and given a kind)
-  3. prepare         prepare_filings.py for each dump folder: each filing with its company-finder mentions
-  4. indirect        indirect/run_all.py (GPT-4.1 + a second model; costs money, so only with --indirect)
-                     -> indirect/locate_mentions.py (page and highlight link of each mention)
-  5. workbook        findings_excel.py -> <dest>/<Name>_findings.xlsx
-  6. Form D (db)     sources/formd_db.py --cached: the same database rows added to the workbook as three sheets
-                     (in_FORMD_filings, in_FORMD_offerings, in_FORMD_people). --skip-formd-db skips steps 1b and 6 and
-                     keeps the local Form D DuckDB (--formd-db); a database failure is a warning. N-PORT is unchanged.
-  7. Sources sheet  sources_sheet.py: one list of every source, main (S1-S6) and government (#1-53), with what each
-                     found for the company and the sheet or folder its records are in (after the Gov portals merge)
-Optional (--gov-sources)
-  govsources         python -m govsources run <company>: DOL Form 5500, SBIR awards, SEC IAPD by identifier, configured in
-                     govsources/sources.json; writes only <PX_WORK>/out/<company>/govsources/ (not yet in the workbook)
-In parallel with steps 1-6 (not a step after them)
-  Gov portals        govportal/ (its own package, never imported here) starts in the background before step 1, with
-                     the same JSON, and runs alongside steps 1-6: it searches the government websites of the company's
-                     countries (the JSON's "countries", else the company card) and saves its own files. The only
-                     meeting point is the merge after step 6: the pipeline waits for it (at most --gov-timeout seconds)
-                     and adds its "Gov portals" sheets to the workbook. Runs only when its switch is on
-                     (govportal/settings.json "enabled", or PX_GOV_PORTALS=1); --gov-portals turns it on for this run,
-                     --skip-gov-portals off. --card: the company card workbook. A failure or a timeout is a warning (the
-                     workbook has no Gov portals sheets); its log is <PX_WORK>/out/<company>/govportal_run.log.
-"""
+"""One command for a company, after its filings are downloaded and string-matched (see README): structured records, the rule-based evidence, the indirect mentions"""
 from __future__ import annotations
 
 import argparse
@@ -145,15 +108,13 @@ def main() -> int:
 
 
 def gov_env(run_id: str) -> dict:
-    """govportal runs in this run's folder like every other step (relative --dest, --card and PX_* paths mean the
-    same), found through PYTHONPATH; PX_GOV_RUN_ID marks its results as this run's."""
+    """govportal runs in this run's folder like every other step (relative --dest, --card and PX_* paths mean the same), found through PYTHONPATH"""
     pp = os.environ.get("PYTHONPATH", "")
     return {**os.environ, "PYTHONPATH": str(px.REPO) + (os.pathsep + pp if pp else ""), "PX_GOV_RUN_ID": run_id}
 
 
 def start_govportal(a, co: str):
-    """Gov portals in the background, beside steps 1-6: it searches and saves its own files. It decides from its own
-    switch (off: it does nothing). Returns (process, run id, log path, log file) or None."""
+    """Gov portals in the background, beside steps 1-6: it searches and saves its own files."""
     if a.skip_gov_portals:
         return None
     cmd = [sys.executable, "-u", "-m", "govportal", "run", co, "--from-pipeline"]
@@ -182,9 +143,7 @@ def start_govportal(a, co: str):
 
 
 def finish_govportal(gov, co: str, wb: Path, timeout: int) -> None:
-    """Wait for the background govportal, then add its sheets to the workbook (the only time both touch the workbook).
-    Past `timeout` nothing is thrown away: govportal is handed the workbook and keeps running; it adds its sheets
-    itself when it is done (adding them again is harmless: earlier Gov portals sheets are replaced)."""
+    """Wait for the background govportal, then add its sheets to the workbook (the only time both touch the workbook)."""
     if gov is None:
         return
     proc, run_id, log, fh = gov

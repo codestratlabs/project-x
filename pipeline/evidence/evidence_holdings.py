@@ -1,18 +1,5 @@
 #!/usr/bin/env python3
-"""Holdings for the report from the evidence rows only, by rule; no model. Each holding keeps the evidence id of the row it
-came from, so every number in the report can be traced to a filing, table and row.
-
-    python evidence_holdings.py <company>
-
-Only rows graded A (iXBRL tag, or equal to a Form N-PORT row of the same date) or B (header and unit printed) with a date
-are used. Rows in review are not.
-
-Fund (holder):   the N-PORT series when exactly one N-PORT row matched; else the fund named in the heading of the
-                 holdings table; else the filer.
-Position type:   unfunded commitment, loan, SPV interest or equity, from the printed column and security name.
-Security:        series or class as printed ("Series H", "Common").
-Acquisition date: the printed acquisition-date column, or "Acquired mm/dd/yy" in the security name.
-"""
+"""Holdings for the report from the evidence rows only, by rule; no model."""
 from __future__ import annotations
 
 import collections
@@ -52,8 +39,7 @@ INLINE_COST = re.compile(r"\bcost\s*:?\s*(?:\|\s*)?\$\s*(?:\|\s*)?(\d{1,3}(?:,\d
 
 
 def joined_cost(raw: str) -> str:
-    """A laid-out page can split one printed cost over two boxes: "cost | $3,030,0 | 10 | )". The two pieces are one
-    number only when together they make a well-formed number and the first piece alone does not."""
+    """A laid-out page can split one printed cost over two boxes: "cost | $3,030,0 | 10 | )"."""
     well = re.compile(r"\d{1,3}(?:,\d{3})+|\d{1,3}")
     def fix(m):
         if well.fullmatch(m[1]) or not well.fullmatch(m[1] + m[2]):
@@ -130,15 +116,13 @@ SHARED = {k: v for k, v in SHARED.items() if len({c for _, c in v}) > 1}
 
 
 def own_first(h: dict) -> tuple:
-    """Among copies of one report filed the same day under several registrants: the copy filed by the fund's own registrant
-    first, then by link, so the choice does not depend on the order the files were read in."""
+    """Among copies of one report filed the same day under several registrants"""
     c = re.search(r"CIK 0*(\d+)", h["filer"] or "")
     return (not (c and c[1] == (h.get("holder_cik") or "").lstrip("0")), h["sec_url"])
 
 
 def fid(h: dict) -> str:
-    """One fund: its name key and its registrant's CIK ('T. Rowe Price Mid-Cap Growth Portfolio' of T. Rowe Price Equity
-    Series and 'T. Rowe Price Mid Cap Growth Portfolio' of Brighthouse Funds Trust I are two funds)."""
+    """One fund: its name key and its registrant's CIK ('T."""
     return fund_key(h["holder"]) + "#" + (h.get("holder_cik") or "")
 SCHED_FUND = re.compile(r"(?:schedules?|statements?|summary)\s+of\s+(?:portfolio\s+)?investments|portfolio\s+of\s+investments|investment\s+portfolio\b|statements?\s+of\s+net\s+assets", re.I)
 _FIL = {}
@@ -153,12 +137,7 @@ def _filing(url: str):
 
 
 def heading_fund(r: dict) -> tuple:
-    """(name, CIK) of the one known fund named in the heading of the schedule the row is printed in, or None.
-    A report can hold the schedules of several funds ("Schedule of Investments December 31, 2019 BlackRock Science and
-    Technology Trust (BST)" inside the report of BlackRock Energy & Resources Trust): the row belongs to the fund of its
-    own schedule. The heading is the last "Schedule of Investments" (or "Statement of Net Assets") above the row that is
-    not part of a sentence ("disclosed in the Schedule of Investments above"); the fund name is read in the 250 characters after it (up to the next table), else in the 150 before it.
-    Two different funds there, or none, give None."""
+    """(name, CIK) of the one known fund named in the heading of the schedule the row is printed in, or None."""
     if r["method"] == "table":
         pos = int(r["table"])
     elif r["method"] == "text layout":
@@ -188,9 +167,7 @@ def heading_fund(r: dict) -> tuple:
 
 
 def holder(r: dict) -> tuple[str, str, str]:
-    """The fund that holds the row: the N-PORT series of the matching row; else the one fund named in the heading of the
-    row's own schedule (a fund of the filer, the filer itself, or another fund whose schedule the report also prints);
-    else the filer."""
+    """The fund that holds the row: the N-PORT series of the matching row; else the one fund named in the heading of the row's own schedule"""
     filer = re.sub(r"\s*\(CIK \d+\)\s*", "", r["filer"]).strip()
     cik = re.search(r"CIK (\d+)", r["filer"])
     fc = cik[1].lstrip("0") if cik else ""
@@ -257,10 +234,7 @@ def security(r: dict) -> str:
 
 
 def subtotals() -> dict:
-    """Rows that are the issuer's subtotal, not a position: no shares or principal, and a cost and a value that equal the
-    sums of two to four other rows of the same filing and date (a BDC prints "Databricks, Inc." under its term loan and
-    delayed-draw lines with their totals). Every evidence row of the filing counts, held back or not; rows printed twice
-    (the tag and its table cell) count once."""
+    """Rows that are the issuer's subtotal, not a position"""
     import itertools
     allr = list(csv.DictReader(open(ev / "evidence_rows.csv", encoding="utf-8")))
     by = collections.defaultdict(list)
@@ -303,8 +277,7 @@ CONFLICT = 0
 
 
 def other_fund(heading: str, series: str) -> bool:
-    """True when the heading names a different fund than the N-PORT series: not the same name, not a short form of it
-    ('Growth Fund' in 'Neuberger Large Cap Growth Fund'), and not the umbrella trust that files for the series."""
+    """True when the heading names a different fund than the N-PORT series: not the same name, not a short form of it"""
     a, b = fund_key(heading), fund_key(series)
     if a == b or set(a.split()) <= set(b.split()):
         return False
@@ -363,10 +336,7 @@ for r in R:
         continue
     seen[k] = row
     out.append(row)
-# one filing that prints the same shares twice (the schedule row, and the row of a "Restricted Securities" note that adds
-# the cost and acquisition date): one position. Same filing, fund, type and date (a security named in both rows must be the
-# same), and shares and value both printed
-# and equal (an interest in a vehicle: the vehicle, cost and value). Loans are left alone: two tranches of one loan can carry the same numbers.
+# one filing that prints the same shares twice (the schedule row, and the row of a "Restricted Securities" note that adds the cost and acquisition date): one position.
 same, kept = {}, []
 for h in out:
     spv = h["position_type"] == "spv_interest" and h["cost_usd"] and h["fair_value_usd"]     # an interest in a vehicle: no shares, cost and value
@@ -392,7 +362,6 @@ for h in out:
 print(len(out) - len(kept), "rows that repeat a position of the same filing merged into it")
 out = kept
 # one report filed by several registrants (JPMorgan files one shareholder report under four trusts): a row held by a filer
-# (its fund not named by rule) that prints exactly the numbers of a row of a named fund, same date and type, is that row
 named = collections.defaultdict(list)
 for h in out:
     if not h["holder_source"].startswith("filer (the"):
@@ -408,10 +377,7 @@ for h in out:
     kept.append(h)
 print(len(out) - len(kept), "rows held by a filer that repeat a named fund's row of the same report merged into it")
 out = kept
-# a row that prints the value without shares (the Level 3 valuation table: "Databricks, Inc., Series G | 2,983,823 | Market
-# approach ...", or a restricted-securities note: "Databricks - Common Stocks | 7/24/2025 | $ 26,428 | $ 35,690") repeats the
-# schedule row of the same filing, fund, date and type that prints shares (or principal) and that same value: one position
-# (the other row's id is kept in other_evidence_ids)
+# a row that prints the value without shares
 full, anyf = collections.defaultdict(list), collections.defaultdict(list)
 for h in out:
     if h["fair_value_usd"] and (h["shares"] not in (None, "") or h["par"] not in (None, "")):
@@ -434,10 +400,7 @@ for h in out:
     kept.append(h)
 print(len(out) - len(kept), "rows that print the value of a schedule row (same fund and date) without its shares merged into it")
 out = kept
-# one position read twice: the iXBRL tags give the undrawn amount of a delayed-draw loan as "principal", the printed table
-# puts it in its commitment column; or two filings print it with and without the cost. Same fund, date, type and value
-# (not zero), the same amount (principal or commitment), costs not different: one position, from different filings or
-# read by different methods (two rows of one table read the same way are two tranches)
+# one position read twice: the iXBRL tags give the undrawn amount of a delayed-draw loan as "principal", the printed table puts it in its commitment column
 dbl = collections.defaultdict(list)
 for h in out:
     amt = h["par"] if h["par"] not in (None, "") else h["commitment_usd"]
@@ -472,8 +435,7 @@ for h in out:
         reg = REG_NAME.get(h.get("holder_cik") or "") or re.sub(r"\s*\(CIK \d+\)\s*", "", h["filer"]).strip()
         if fund_key(reg) != fund_key(h["holder"]):
             h["holder"] = f"{h['holder']} ({reg})"
-# two filings that give the same position (fund, type, security, date, acquisition date, loan terms) different numbers
-# contradict each other: both go to review
+# two filings that give the same position (fund, type, security, date, acquisition date, loan terms) different numbers contradict each other: both go to review
 def desc(h: dict) -> str:
     if h["position_type"] == "equity":            # an interest held through a named vehicle is its own position
         v = re.search(r"([A-Z][\w&.'’ -]{2,60}?(?:LLC|L\.?P\.?|Fund\s+[IVX]+|Fund|Holdings|SPV)\b)[^|]{0,40}\(?invested in", h["raw"])
@@ -490,16 +452,14 @@ for h in out:
     if h["holder_source"].startswith("filer"):               # several funds can share one filer: no fund to compare against
         continue
     grp[(h["holder"], (re.search(r"CIK (\d+)", h["filer"]) or [None, h["filer"]])[1], h["position_type"], h["security"], h["as_of_date"], h["acquisition_date"], desc(h))].append(h)
-# a row that prints no acquisition date (the schedule) belongs with the one row of the same position that does (the
-# restricted-securities table of the same report): one position, told twice
+# a row that prints no acquisition date (the schedule) belongs with the one row of the same position that does (the restricted-securities table of the same report)
 for k in [k for k in grp if not k[5]]:
     match = [k2 for k2 in grp if k2[5] and k2[:5] == k[:5] and k2[6] == k[6]]
     if len(match) == 1:
         grp[match[0]] += grp.pop(k)
 conflict = []
 def differ(hs: list) -> bool:
-    """Two rows disagree only on a field both of them print (a valuation table that gives the value without shares agrees
-    with the schedule row that gives both)."""
+    """Two rows disagree only on a field both of them print (a valuation table that gives the value without shares agrees with the schedule row that gives both)."""
     for k_ in ("fair_value_usd", "shares", "par", "cost_usd"):
         vals = [h[k_] for h in hs if h[k_] not in (None, "")]
         if len(vals) > 1 and max(vals) - min(vals) > max(1.0, abs(max(vals)) * 0.0005) + 1000 * (k_ != "shares"):

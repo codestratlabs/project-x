@@ -1,13 +1,4 @@
-"""SEC/EDGAR helpers: filing sections, full-text SGML submissions, Form D.
-
-* ``SectionTracker`` follows "PART II", "Item 1A. Risk Factors",
-  "Schedule of Investments", "Note 3 - Acquisitions", "Exhibit 21" headings
-  (line-start headings only, <= 150 chars) so mentions can report where they are.
-* ``parse_sgml_submission`` splits an EDGAR full-text ``.txt`` submission into
-  header + <DOCUMENT> blocks.
-* ``parse_form_d_xml`` / ``parse_form_d_html`` read Form D ``primary_doc.xml``
-  (structured) or its EDGAR-rendered HTML (fallback, heuristic).
-"""
+"""SEC/EDGAR helpers: filing sections, full-text SGML submissions, Form D."""
 from __future__ import annotations
 
 import re
@@ -222,14 +213,7 @@ def is_form_d_xml(data: bytes | str) -> bool:
 
 
 def parse_form_d_xml(data: bytes | str) -> dict | None:
-    """Parse Form D primary_doc.xml (namespace-agnostic, tolerant).
-
-    Element names follow EDGAR Form D XML (schemaVersion X0708) as observed in
-    filed documents: primaryIssuer/{cik, entityName, issuerAddress,
-    jurisdictionOfInc, issuerPreviousNameList/value, edgarPreviousNameList/value,
-    entityType, yearOfInc}, relatedPersonsList/relatedPersonInfo, offeringData/...
-    Additional co-issuers are taken from any other element that has an
-    ``entityName`` child (exact container name not verified)."""
+    """Parse Form D primary_doc.xml (namespace-agnostic, tolerant)."""
     if isinstance(data, str):
         data = data.encode("utf-8")
     root = ET.fromstring(data.strip())
@@ -318,12 +302,7 @@ def parse_form_d_xml(data: bytes | str) -> dict | None:
 
 
 def parse_form_d_html(soup) -> dict | None:
-    """Heuristic parser for the EDGAR-rendered Form D HTML (xslFormDX01).
-
-    Relies on the rendering's table summaries ("Issuer Identity Information",
-    "Related Persons") and label cells (<th>Name of Issuer</th> followed by a
-    row with <td class="FormData">).  Layout details beyond what was observed in
-    rendered filings (e.g. how several previous names are shown) are uncertain."""
+    """Heuristic parser for the EDGAR-rendered Form D HTML (xslFormDX01)."""
     ident = soup.find_all("table", attrs={"summary": re.compile(r"Issuer Identity", re.I)})
     if not ident:
         return None

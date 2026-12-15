@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Indirect mentions (it / its / they ...) of one company over all its prepared filings. Only pronouns within --window
-paragraphs of a mention of the company go to the model (--filer-implicit off); the filer's own we/our/the Company are
-not sent. Runs filings in parallel; a filing already done is skipped.
-
-    python pipeline/indirect/run_all.py <company folder prefix> <out dir> [--parallel 4] [--only <file listing .meta.json paths>]
-"""
+"""Indirect mentions (it / its / they ...) of one company over all its prepared filings."""
 import glob, json, os, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path

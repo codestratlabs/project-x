@@ -1,18 +1,4 @@
-"""Link text that lands on its own row.
-
-A link to a filing carries the text to highlight (#:~:text=...). The browser opens the filing at the FIRST place that text
-is printed, case ignored, inside one paragraph or table cell. A short text printed in several places (a number such as
-"14", a bullet, a sentence a 10-Q prints again for last year) opens the filing at another row. Here the text a row's link
-searches for is checked against the whole filing as a browser reads it:
-  - it is kept when the row's own copy is already the first one in the filing (the link lands there);
-  - otherwise it is lengthened a word at a time, inside the row's own line, until the filing prints it only there; a table
-    row may use another of its own cells instead;
-  - when nothing in the row is printed only there (the same heading on twenty pages), the link opens the filing without a
-    search: it never lands at another row.
-A box placed on its own (position: absolute) is a block too: a PDF drawn as HTML puts every run of text in one, and a
-browser finds no text that runs over two of them. A row whose text is not printed in one piece where the row is starts
-from the longest part of it that is.
-"""
+"""Link text that lands on its own row."""
 from __future__ import annotations
 
 import bisect
@@ -38,9 +24,7 @@ def browser_text(x: str) -> str:
 
 
 def shown(t: str, a: int, b: int, hidden=None) -> tuple:
-    """The block t[a:b] as a browser shows it: tags dropped (an inline tag adds no space), a <br> kept as a line break
-    ('\\n'), entities read, other white space one space, text inside a hidden part left out (hidden(pos) -> True).
-    Returns (text, raw position of each character)."""
+    """The block t[a:b] as a browser shows it: tags dropped (an inline tag adds no space), a <br> kept as a line break"""
     out, pos, space = [], [], True
     for m in TOKEN.finditer(t, a, b):
         tok, r0 = m[0], m.start()
@@ -83,9 +67,7 @@ POSITION = re.compile(r"(?:^|;)\s*position\s*:\s*(?:var\(\s*(--[\w-]+)\s*\)|([a-
 
 
 def boxes(t: str) -> list:
-    """Where each element placed on its own (position: absolute or fixed) starts and ends, in order. A browser searches
-    such a box as a block of its own, even a <span> inside a line, so a text that runs over two boxes is found nowhere.
-    A position given as var(--x) takes the value --x was last set to (Workiva sets --position on each page)."""
+    """Where each element placed on its own (position: absolute or fixed) starts and ends, in order."""
     out, var, pats = [], {}, {}
     for m in STYLED.finditer(t):
         style = m[2] if m[2] is not None else m[3]
@@ -108,8 +90,7 @@ def boxes(t: str) -> list:
 
 
 class Page:
-    """A filing as a browser reads it for a link: its blocks in order (a box placed on its own is one too), hidden parts
-    left out, all in one lower-case string (blocks apart) to count where a text is printed."""
+    """A filing as a browser reads it for a link: its blocks in order (a box placed on its own is one too), hidden parts left out, all in one lower-case string"""
 
     def __init__(self, t: str):
         self.t, self.doc = t, PR.Doc(t)
@@ -177,9 +158,7 @@ def _own_copy(page: Page, own: tuple, st: str):
 
 
 def _own_part(page: Page, own: tuple, st: str):
-    """(block index, start, part) for a row whose text runs over a line break or a box of its own, so a browser finds it
-    only elsewhere or nowhere: the longest run of words printed in one line where the row is that is part of st, over the
-    row's own name or tag (a sentence, a tag) or in one of its cells (a table row). None when there is none."""
+    """(block index, start, part) for a row whose text runs over a line break or a box of its own, so a browser finds it only elsewhere or nowhere"""
     q, best = low(st), None
     if own[0] == "pos":
         i = page.block_at(own[1])
@@ -222,10 +201,7 @@ MAX_GAP = 2000                                                # most text betwee
 
 
 def _range_start(page: Page, i: int, h: int, q_st: str) -> str:
-    """For a row whose own text is printed elsewhere too: the nearest text above it, within MAX_GAP characters, that the
-    filing prints only once, with no other copy of the row's text between it and the row. A link "start,end" then opens
-    at the row: the browser finds the start, then the first copy of the row's text after it. The start stays inside one
-    line (a browser does not match across a line break). '' when there is none."""
+    """For a row whose own text is printed elsewhere too"""
     g, q, gap = page.offs[i] + h, low(q_st), 0
     for j in range(i - 1, -1, -1):
         lines = page.texts[j].split("\n")
@@ -246,13 +222,7 @@ def _range_start(page: Page, i: int, h: int, q_st: str) -> str:
 
 
 def own_link(page: Page, own: tuple, st: str, prefix: str = "") -> dict:
-    """How a row's link should search the filing. own: ("pos", raw position of the name) for a sentence or a tag, or
-    ("row", raw start, raw end) of the table row. Returns {"mode", "start", "end", "check"}:
-      keep   the link as it is: the row's own copy of its text (with its prefix) is the first in the filing;
-      text   search for "start", a longer text printed only on this row (or another cell of the row), or the part of
-             the row's text printed in one piece where the row is, when its whole text is not;
-      range  search "start,end": start printed only once just above the row, end the row's own text;
-      plain  open the filing without a search: nothing near the row is printed only there."""
+    """How a row's link should search the filing. own: ("pos", raw position of the name) for a sentence or a tag, or ("row", raw start, raw end) of the table row."""
     out = lambda mode, check, start="", end="": {"mode": mode, "start": start, "end": end, "check": check}   # noqa: E731
     if not st:
         return out("keep", "")

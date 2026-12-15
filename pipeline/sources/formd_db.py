@@ -1,25 +1,5 @@
 #!/usr/bin/env python3
-"""Form D for one company, read from the team database (schema ``pipeline_sit`` on RDS) instead of downloaded XML.
-
-Writes the same three tables the client workbook uses and adds them, as-is, into the findings workbook as three sheets:
-
-    in_FORMD_filings     one row per Form D filing (D and D/A), every field + signer + SEC links
-    in_FORMD_offerings   one row per offering (amendment chain collapsed to its latest filing)
-    in_FORMD_people      one row per related person per filing (role + title)
-
-    python pipeline/sources/formd_db.py <company> --cik <10-digit CIK> [--workbook <Name>_findings.xlsx] [--out-dir DIR]
-
-Connection (first that is set wins):
-  PX_FORMD_DSN    a Postgres DSN/URI for pipeline_sit, e.g. postgresql://user:pw@127.0.0.1:5432/ai4private
-                  (use this with an SSM port-forward + your dev_ login once that is available)
-  otherwise       runs the query ON the SIT Airflow host over SSM, using the Airflow connection already on the box,
-                  so no password is ever handled locally. Needs the AWS CLI + Session Manager plugin and SSM access.
-                  Override the target with PX_FORMD_SSM_INSTANCE / PX_FORMD_SSM_CONTAINER / PX_FORMD_SSM_CONN.
-
-acceptance_datetime is not stored in the database, so it is left empty: Form D comes from AWS only. PX_FORMD_ACCEPTANCE_FROM_SEC=1
-reads it from EDGAR submissions instead (needs SEC_USER_AGENT), best effort.
-N-PORT is unchanged — it is still fetched the existing way (sources/nport.py).
-"""
+"""Form D for one company, read from the team database (schema ``pipeline_sit`` on RDS) instead of downloaded XML."""
 from __future__ import annotations
 
 import argparse
@@ -38,7 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # pipeline/: paths.py
 import paths as px  # noqa: E402
 
-SCHEMA = "pipeline_sit"
+SCHEMA = os.environ.get("PX_PG_SCHEMA", "pipeline_sit")
 SSM_INSTANCE = os.environ.get("PX_FORMD_SSM_INSTANCE", "i-09df18e72a967b233")
 SSM_CONTAINER = os.environ.get("PX_FORMD_SSM_CONTAINER", "airflow-airflow-scheduler-1")
 SSM_CONN = os.environ.get("PX_FORMD_SSM_CONN", "AIRFLOW_CONN_DB_AI4PRIVATE_01_SIT_POOL")
@@ -135,8 +115,7 @@ def fetch_via_ssm(cik: str, src: str | None = None) -> dict:
 
 
 def query(body: str, args: dict | None = None) -> dict:
-    """Another read-only extract from the team database, sent the same way as the Form D one. `body` is Python that sets
-    `out` (a dict of JSON values) with rows(sql, params); the values of `args` are in ARGS."""
+    """Another read-only extract from the team database, sent the same way as the Form D one."""
     dsn = os.environ.get("PX_FORMD_DSN", "").strip()
     src = (_HEAD % {"dsn": repr(dsn) if dsn else "None", "conn": SSM_CONN, "cik": ""}) + f"ARGS = json.loads({json.dumps(args or {})!r})\n" + body + "\n" + _TAIL
     return fetch_via_dsn("", dsn, src) if dsn else fetch_via_ssm("", src)
@@ -326,9 +305,7 @@ REC_COLS = ["accession_number", "filing_date", "submission_type", "sale_date", "
 
 
 def write_records(data: dict, out_dir: Path) -> dict:
-    """work/out/<co>/formd_offerings.csv + formd_filings.csv in the layout records.py writes from a local Form D DuckDB,
-    built here from the team database instead, so findings_excel's 'Form D offerings' sheet needs no local extract.
-    Same rule as records.py: an amendment restates the whole offering; the latest filing of each offering is kept."""
+    """work/out/<co>/formd_offerings.csv + formd_filings.csv in the layout records.py writes from a local Form D DuckDB, built here from the team database instead"""
     import csv
 
     filings = []
@@ -384,8 +361,7 @@ def _about(wb) -> None:
 
 
 def add_to_workbook(sheets: dict, workbook: Path) -> None:
-    """Add (or replace) the three Form D sheets in an existing findings workbook (header in row 1, each accession linked
-    to its EDGAR filing); their source and input are written on the About sheet."""
+    """Add (or replace) the three Form D sheets in an existing findings workbook (header in row 1, each accession linked to its EDGAR filing)"""
     import openpyxl
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter

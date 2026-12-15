@@ -1,10 +1,4 @@
-"""Settings and the tasks of deploy/INTERFACES.md: each stages its inputs from S3, runs the pipeline script(s) and
-uploads its outputs; every task is recorded in the run record.
-
-A task runs in a fresh local root (PX_LOCAL_ROOT, wiped first) that the pipeline sees through PX_DATA, PX_DUMPS,
-PX_FINDER_ROOT and PX_WORK. Commands run with PX_PYTHON in PX_REPO and their output is streamed to stdout. Only
-download (SEC_USER_AGENT), finder and indirect (OPENROUTER_API_KEY) read a secret, and only for their subprocess.
-"""
+"""Settings and the tasks of deploy/INTERFACES.md: each stages its inputs from S3, runs the pipeline script(s) and uploads its outputs"""
 from __future__ import annotations
 
 import ast
@@ -33,8 +27,7 @@ TASK_SECRET = {"download": secrets.SEC_USER_AGENT, "finder": secrets.OPENROUTER_
                "indirect": secrets.OPENROUTER_API_KEY}
 TAIL = 40                                      # output lines kept for the run record when a script fails
 FORMD = "Form D offerings"                     # the source name records.py prints (not optional, unlike DOL and N-PORT)
-# One filing's results in the indirect folder: <document stem><suffix>. indirect_mentions.py writes the two CSV files,
-# then the run file; the runner then adds the input file (the SHA-256 of the prepared files the answers were made from).
+# One filing's results in the indirect folder: <document stem><suffix>. indirect_mentions.py writes the two CSV files, then the run file
 RUN_JSON, INPUT_JSON = "_indirect_run.json", "_indirect_input.json"
 INDIRECT_FILES = (RUN_JSON, "_indirect_mentions.csv", "_indirect_all_triggers.csv", INPUT_JSON)
 COSTS_JSON = "model_cost.json"                 # in the indirect folder: the cost of every run file of this run (note_costs)
@@ -112,10 +105,7 @@ EXPECTED = (TaskError, secrets.SecretError, Terminated, s3sync.DeleteFailed)  # 
 
 
 def wipe_local_root(local: Path, repo: Path) -> None:
-    """Delete PX_LOCAL_ROOT and create it again, empty and private (mode 0700). Refused for a folder that is not
-    scratch (/, the home folder, the repo or a folder above it), for a symbolic link (on a shared host another user
-    could point /tmp/px at any folder this user may delete) and for a folder of another user. The path itself is
-    deleted, never what a link points to."""
+    """Delete PX_LOCAL_ROOT and create it again, empty and private (mode 0700)."""
     root, repo, home = local.resolve(), repo.resolve(), Path(os.path.expanduser("~")).resolve()
     if root == Path(root.anchor) or root == home or root == repo or root in repo.parents:
         raise TaskError(f"PX_LOCAL_ROOT={root} is not a scratch folder; refusing to wipe it")
@@ -135,8 +125,7 @@ def wipe_local_root(local: Path, repo: Path) -> None:
 
 
 def pipeline_env(base: Mapping[str, str], lay: s3sync.Layout) -> dict[str, str]:
-    """The pipeline subprocess environment: no secret and no AWS setting is inherited (Job.use_secret adds the task's
-    own secret), and the PX_* folders point into the local root."""
+    """The pipeline subprocess environment: no secret and no AWS setting is inherited"""
     env = {k: v for k, v in base.items() if k not in secrets.NAMES and not k.startswith("AWS_")}
     env.update(PX_DATA=str(lay.data), PX_DUMPS=str(lay.dumps), PX_FINDER_ROOT=str(lay.finder), PX_WORK=str(lay.work),
                PYTHONUNBUFFERED="1")
@@ -250,8 +239,7 @@ class Job:
         return self.bucket.upload_dir(loc.path, loc.key, unchanged)
 
     def sync_dir(self, loc: s3sync.Loc, last: tuple[str, ...] = ()) -> list[tuple[str, Path]]:
-        """A task's output folder under intermediate/: uploaded (the files ending in a suffix of last after the others),
-        and what an earlier attempt left there removed."""
+        """A task's output folder under intermediate/: uploaded (the files ending in a suffix of last after the others), and what an earlier attempt left there removed."""
         return self.bucket.sync_dir(loc.path, loc.key, last)
 
     def sync_file(self, loc: s3sync.Loc) -> list[tuple[str, Path]]:
@@ -316,9 +304,7 @@ def records(job: Job) -> dict:
     if FORMD not in not_built and not lay.formd_offerings.path.is_file():     # its MISSING line left the tail
         not_built.append(FORMD)
     if FORMD in not_built:
-        # records.py reports every source it could not build and exits 0, but only the DOL welfare file and N-PORT are
-        # optional: Form D is written (empty) even for a company without notices, so MISSING here is an error, such as
-        # a Form D file this duckdb cannot open or a filings table without a column it selects
+        # records.py reports every source it could not build and exits 0, but only the DOL welfare file and N-PORT are optional: Form D is written
         raise TaskError("records.py could not build the Form D offerings:\n"
                         + ("\n".join(line for line in tail if line.startswith(f"MISSING {FORMD}: "))
                            or f"it wrote no {lay.formd_offerings.path.name}; see the task log"),
@@ -364,10 +350,7 @@ def indirect(job: Job) -> dict:
         failure = exc
     costs = note_costs(folder, costs, kept)
     note_inputs(folder, inputs)
-    # Uploaded also after a failure or a stop, so a retry does not pay for those filings again. A filing's CSV files go
-    # up before its run file, the run file before its input file, and the deletes come last: an upload cut short (a
-    # SIGKILL at the stop timeout) leaves the earlier attempt's run or input file beside new CSV files, and keep_finished
-    # then runs the filing again instead of keeping answers of two attempts.
+    # Uploaded also after a failure or a stop, so a retry does not pay for those filings again.
     up = job.sync_dir(lay.indirect, last=(RUN_JSON, INPUT_JSON))
     runs = {p.name.removesuffix(RUN_JSON): read_json(p) or {} for p in sorted(folder.glob("*" + RUN_JSON))}
     incomplete = sorted(stem for stem, r in runs.items() if failed_calls(r))
@@ -382,8 +365,7 @@ def indirect(job: Job) -> dict:
     if out["failed_filings"]:
         raise TaskError(f"run_all.py: {out['failed_filings']} filing(s) failed; see {lay.indirect.key}run.log", out)
     if incomplete:
-        # indirect_mentions.py exits 0 when model calls fail (credit limit, 401, 5xx after its retries): the filing's
-        # answers are missing, so the run must not publish; a retry runs these filings again (keep_finished)
+        # indirect_mentions.py exits 0 when model calls fail (credit limit, 401, 5xx after its retries): the filing's answers are missing, so the run must not publish
         raise TaskError(f"{len(incomplete)} filing(s) have model calls that failed (meta.failed_calls), for example "
                         f"{lay.indirect.key}{incomplete[0]}{RUN_JSON}; a retry runs them again", out)
     return out
@@ -395,8 +377,7 @@ def publish(job: Job) -> dict:
     job.stage_records()
     job.stage_dir(lay.evidence)
     job.stage_dir(lay.prepared)
-    # task 6's results only when it ran and succeeded in this run: files an earlier attempt left in indirect/ must not
-    # reach the workbook once run_indirect is switched off (task 6 then records skipped)
+    # task 6's results only when it ran and succeeded in this run: files an earlier attempt left in indirect/ must not reach the workbook once run_indirect is switched off
     ran_indirect = bool(job.cfg.get("run_indirect", True)
                         and (job.record.get("tasks", {}).get("indirect") or {}).get("status") == "succeeded")
     if ran_indirect:
@@ -423,9 +404,7 @@ STEPS = {"aliases": aliases, "download": download, "finder": finder, "records": 
 
 # ---------------------------------------------------------------------- one task, recorded
 def run(task: str, co: str, run_id: str, settings: Settings, s3, sm) -> int:
-    """Run one task and record it. Returns the exit code: 0 succeeded or skipped; for finalize, 0 once the run's status
-    is recorded, whether succeeded or failed (company_evidence fails the DAG run of a failed run itself), so a
-    non-zero finalize always means that finalize itself did not work."""
+    """Run one task and record it."""
     bucket = s3sync.Bucket(s3, settings.bucket)
     if task == "finalize":
         rec, bad = runrecord.finalize(bucket, co, run_id)
@@ -478,9 +457,7 @@ def sha256(path: Path) -> str:
 
 
 def prepared_inputs(prepared: Path, co: str) -> dict[str, dict[str, str]]:
-    """The prepared filings (run_all.py's glob) by document stem, the name of each filing's indirect results: the
-    SHA-256 of every prepared file its answers are made from, by path under prepared/. That is the .meta.json (the
-    filer), the mentions file (which pronouns go to the model) and the filing itself."""
+    """The prepared filings (run_all.py's glob) by document stem, the name of each filing's indirect results"""
     out: dict[str, dict[str, str]] = {}
     for meta in sorted((prepared / "companies").glob(f"{co}*__*_mentions.meta.json")):
         document = json.loads(meta.read_text(encoding="utf-8"))["document"]
@@ -509,11 +486,7 @@ def run_cost(run: dict) -> float:
 
 
 def keep_finished(folder: Path, inputs: dict[str, dict[str, str]]) -> int:
-    """Before run_all.py, which skips every filing that has a run file: remove the results it must not skip, so those
-    filings run again. A prepared filing's results are kept only when its four files are all there (not an upload cut
-    short), its run file can be read and has no failed model call, and its input file names the prepared files staged
-    now (inputs, prepared_inputs): answers made from an earlier attempt's mentions (finder or evidence ran again) are
-    not kept. The results of a filing that is no longer prepared are removed. Returns the filings that will run again."""
+    """Before run_all.py, which skips every filing that has a run file: remove the results it must not skip, so those filings run again."""
     stems = {p.name.removesuffix(suffix) for suffix in INDIRECT_FILES for p in folder.glob("*" + suffix)}
     redo = dropped = 0
     for stem in sorted(stems):
@@ -535,12 +508,7 @@ def keep_finished(folder: Path, inputs: dict[str, dict[str, str]]) -> int:
 
 
 def note_costs(folder: Path, ledger: dict, kept: set[Path] | None = None) -> dict:
-    """The model cost ledger of the indirect folder (COSTS_JSON, uploaded with it): the filing and cost of every run
-    file this run's task 6 has produced, keyed by the SHA-256 of its content, so the answers that keep_finished removes
-    (paid for in this run) stay counted in later attempts. Without kept, the run files in folder were staged from S3,
-    and one the ledger has already is not added again. With kept (the run files there before run_all.py), the others
-    were written by this attempt and are added, also when an earlier run file had the same content. Writes the ledger
-    to folder and returns it."""
+    """The model cost ledger of the indirect folder (COSTS_JSON, uploaded with it)"""
     folder.mkdir(parents=True, exist_ok=True)
     ledger = {k: v for k, v in ledger.items() if isinstance(v, dict)}
     for path in sorted(folder.glob("*" + RUN_JSON)):
@@ -562,8 +530,7 @@ def note_costs(folder: Path, ledger: dict, kept: set[Path] | None = None) -> dic
 
 
 def note_inputs(folder: Path, inputs: dict[str, dict[str, str]]) -> None:
-    """After run_all.py: the input file of each filing it finished, the prepared files its answers were made from
-    (keep_finished removed the input file of every filing that ran again; a kept filing keeps its own)."""
+    """After run_all.py: the input file of each filing it finished, the prepared files its answers were made from"""
     for run in sorted(folder.glob("*" + RUN_JSON)):
         stem = run.name.removesuffix(RUN_JSON)
         target = folder / (stem + INPUT_JSON)
@@ -587,8 +554,7 @@ _XLSX = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
 
 
 def sheet_rows(xlsx: Path) -> dict[str, int]:
-    """Rows below the header row of each sheet (the last row number - 1, as openpyxl's max_row - 1), read from the
-    workbook XML so the runner does not need openpyxl."""
+    """Rows below the header row of each sheet (the last row number - 1, as openpyxl's max_row - 1), read from the workbook XML so the runner does not need openpyxl."""
     rows, row_tag = {}, f"{{{_XLSX['m']}}}row"
     with zipfile.ZipFile(xlsx) as z:
         rels = {r.get("Id"): r.get("Target") for r in ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))}

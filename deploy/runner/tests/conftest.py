@@ -1,8 +1,4 @@
-"""Shared test fixtures: moto S3 and Secrets Manager, fake secrets, and a fake pipeline in place of subprocess.Popen.
-
-No real AWS call is made (moto), no pipeline script runs (FakePipeline plays each script's part: it checks that the
-script's inputs were staged and writes outputs where the real script would), and every secret is a fake value.
-"""
+"""Shared test fixtures: moto S3 and Secrets Manager, fake secrets, and a fake pipeline in place of subprocess.Popen."""
 from __future__ import annotations
 
 import json
@@ -147,8 +143,7 @@ class FakeProc:
 
 
 class FakePipeline:
-    """Replaces subprocess.Popen in px_runner.tasks. Records every call; `fail[script] = fn(args, env) -> (code, lines)`
-    makes a script fail."""
+    """Replaces subprocess.Popen in px_runner.tasks."""
 
     def __init__(self):
         self.calls: list[SimpleNamespace] = []

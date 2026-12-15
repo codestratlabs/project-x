@@ -153,8 +153,7 @@ def test_sync_dir_uploads_the_last_suffixes_after_the_rest_and_deletes_after_eve
 
 
 class Refusing:
-    """The S3 client, except that DeleteObjects answers as S3 does for keys it does not delete (AccessDenied for a key
-    the role may not delete, InternalError): HTTP 200 with those keys under Errors, which boto3 does not raise."""
+    """The S3 client, except that DeleteObjects answers as S3 does for keys it does not delete (AccessDenied for a key the role may not delete, InternalError)"""
 
     def __init__(self, s3, refuse):
         self.s3, self.refuse = s3, refuse

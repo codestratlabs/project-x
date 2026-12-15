@@ -1,24 +1,4 @@
-"""
-### company_intake
-
-Every 15 minutes: start a **company_evidence** run for each company whose input file `input/<co>/company.json`
-is new or has changed since its last run, or whose last run ended more than `px_refresh_days` ago; never while a
-run of that company is still active (deploy/INTERFACES.md, section DAGs; the rules are in `px_intake.py`).
-
-- `plan_runs` lists the inputs (with ETag) and each company's latest run record in `s3://<px_bucket>/runs/<co>/`,
-  asks Airflow whether a record that looks stale (`queued`/`running` for more than `px_stale_hours`) is still
-  queued or running, and decides. It writes nothing, and plans nothing while company_evidence is paused. When
-  Airflow cannot answer either question, it fails (and is retried) rather than guess: a guess could start a second
-  run of a company that is still running, or queue runs into a paused DAG.
-- `start_run`, once per planned run: `queue_run` writes the `queued` record `runs/<co>/<run_id>.json` (only when it
-  does not exist: cleared and run again, it leaves the record of a run that has started as it is), then `trigger`
-  starts company_evidence with `conf={"company": co, "run_id": run_id}` and the same run id (skipped when that run
-  exists).
-
-A failed DAG run e-mails `px_alert_emails` (the DAG's own callback, which the DAG processor runs however a task
-failed: a failed trigger call crashes the task runner of Airflow 3.2.2 before a task callback could run). A run whose
-trigger never succeeded stays `queued` and is replaced once it is older than `px_stale_hours`.
-"""
+"""### company_intake"""
 
 from __future__ import annotations
 

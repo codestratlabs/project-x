@@ -1,10 +1,4 @@
-"""Text extraction for common document types.
-
-Each extractor yields :class:`TextUnit` objects: a piece of text plus where it
-came from (PDF page, DOCX paragraph/table cell, sheet/cell, slide, ...).
-Mention offsets are relative to ``TextUnit.text`` (or to the cell value for
-tabular units, see ``cells``).
-"""
+"""Text extraction for common document types."""
 from __future__ import annotations
 
 import csv
@@ -85,12 +79,7 @@ _HYPH_RE = re.compile(r"(\w+)-$")
 
 
 def join_lines(lines: list[str], dehyphenate: bool = True) -> str:
-    """Join visually wrapped lines of one paragraph into a single line.
-
-    Line-end hyphens are removed when the next line starts lower-case and the
-    joined word looks like a word ("manufac-" + "turing"); kept for genuine
-    compounds whose parts are both words ("long-" + "term"); kept without a
-    space before a capital ("Coca-" + "Cola")."""
+    """Join visually wrapped lines of one paragraph into a single line."""
     out = ""
     for raw in lines:
         line = raw.strip()
@@ -339,8 +328,7 @@ _TABLE_MARK = "\x00TBL{}\x00"
 
 
 def _is_continuation(prev: str, nxt: str) -> bool:
-    """Does table cell text ``nxt`` (alone on its row) continue ``prev`` from the
-    row above?  e.g. "Acme Intermediate Holdings" + "II, LLC", "Acme Buyer," + "Inc."."""
+    """Does table cell text ``nxt`` (alone on its row) continue ``prev`` from the row above? e.g. "Acme Intermediate Holdings" + "II, LLC", "Acme Buyer," + "Inc."."""
     if not prev or not nxt or len(nxt) > 80:
         return False
     p = prev.rstrip()
@@ -397,9 +385,7 @@ def _registrant_from_cover(text: str) -> str | None:
 
 def html_to_units(data: bytes | str, res: ExtractResult, base_loc: dict | None = None,
                   tracker: SectionTracker | None = None) -> dict:
-    """Extract an (i)XBRL/HTML document into res.units.  Tables become row units
-    (one cell = one match scope, wrapped names merged); text between tables
-    becomes text units with section markers.  Returns filer facts found."""
+    """Extract an (i)XBRL/HTML document into res.units."""
     from bs4 import BeautifulSoup, NavigableString
 
     base_loc = dict(base_loc or {})
@@ -543,8 +529,7 @@ def extract_xml(path: Path, opts: ExtractOptions) -> ExtractResult:
 
 
 def extract_edgar_submission(path: Path, text: str, opts: ExtractOptions) -> ExtractResult:
-    """EDGAR full-text submission (.txt, SGML): extract every text/HTML
-    <DOCUMENT>, parse Form D XML, skip uuencoded binaries and XBRL data files."""
+    """EDGAR full-text submission (.txt, SGML): extract every text/HTML <DOCUMENT>, parse Form D XML, skip uuencoded binaries and XBRL data files."""
     res = ExtractResult(str(path), "edgar_submission")
     header, docs = parse_sgml_submission(text)
     res.info["filer"] = header

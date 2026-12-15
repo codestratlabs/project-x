@@ -1,21 +1,5 @@
 #!/usr/bin/env python3
-"""Compare two findings workbooks (pipeline/findings_excel.py) sheet by sheet: cell values and hyperlink targets.
-
-    python deploy/e2e/compare_workbooks.py EXPECTED.xlsx GOT.xlsx [--json report.json] [--examples 25]
-
-How each sheet is compared:
-
-- All evidence, Form D offerings, DOL 401(k), Holdings (filings), N-PORT holdings: cell for cell, the value and the
-  hyperlink (target and location) of every cell. When cells differ, the data rows are also compared as rows
-  (ignoring the "#" column), to tell rows that only changed place from rows that changed.
-- Indirect mentions: the data rows (language-model decisions), as rows.
-- About: cell for cell, except that "<n> places found; <m> sit in a paragraph ..." in the Indirect mentions row is
-  compared with the numbers masked: the counts depend on the model run (they are reported, not counted as a
-  difference).
-
-Exit code 0 when nothing differs apart from those model counts, 1 otherwise. openpyxl reads both files; nothing is
-written except the JSON report.
-"""
+"""Compare two findings workbooks (pipeline/findings_excel.py) sheet by sheet: cell values and hyperlink targets."""
 from __future__ import annotations
 
 import argparse

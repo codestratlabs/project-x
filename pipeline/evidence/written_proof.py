@@ -1,19 +1,5 @@
 #!/usr/bin/env python3
-"""For every holding: each number as written in the filing, the unit and the date as written, and a Match computed from them.
-
-The filing is read again at the row's place (table + row, text position, or iXBRL context). Nothing is taken from the
-pipeline's own values except to compare against:
-  number cells   the cell text of the row, as printed (brackets, minus, footnote marks kept). A cell matches a pipeline
-                 value when (number in the cell) x (scale) = the pipeline value exactly. The minus sign counts.
-  iXBRL          the printed text of the tag and of its table cell, plus the tag's sign and scale attributes.
-  unit           the words that set the scale ("dollar amounts in thousands", "($000s)"), in the column header or the
-                 page heading, as printed; it must give the same scale the pipeline used.
-  as of          the words that hold the date: the schedule heading, the "date of reporting period" line of an N-CSR
-                 cover or its dei:DocumentPeriodEndDate tag, or the iXBRL context of the tags.
-Match is "Yes" only when every pipeline number, the scale and the date are found this way; otherwise "No:" and why.
-
-    python written_proof.py <company>      -> out/<co>/evidence/written_proof.csv (one row per holding, in holdings order)
-"""
+"""For every holding: each number as written in the filing, the unit and the date as written, and a Match computed from them."""
 from __future__ import annotations
 
 import csv
@@ -106,8 +92,7 @@ class Filing:
         return self._doc
 
     def _build(self):
-        """The visible text of the whole filing (hidden parts and tags removed, entities decoded, spaces collapsed) and,
-        for each piece, where it starts in the raw file and in the visible text."""
+        """The visible text of the whole filing (hidden parts and tags removed, entities decoded, spaces collapsed) and, for each piece"""
         d, t = self.doc, self.t
         pieces, p = [], 0
         for a, b in d.hid + [(len(t), len(t))]:
@@ -234,11 +219,7 @@ class Filing:
 
 
 def unit_words(f: Filing, header: str, pos: int, table: int | None) -> tuple:
-    """(the printed words that set the scale, where they are), looked for in this order:
-    the column header; the rows of the same table above the row and the title just above the table (up to 1,500
-    characters, never past another table); the heading of the schedule the row is in (from 300 characters before the
-    last "Schedule of Investments"-type heading above the row), outside every table. Words inside other tables
-    ("Notional Amount (000)" of a swaps table) and headings of earlier parts of the filing never count."""
+    """(the printed words that set the scale, where they are), looked for in this order: the column header"""
     m = UNIT.search(header or "")
     if m:
         return m[0].strip(), "column header"
@@ -322,8 +303,7 @@ _MARK = None
 
 
 def per_share(h: dict, co: str) -> str:
-    """Second, independent proof of the scale for shares: value / shares next to the median price the funds report in
-    N-PORT for that month (within 3x either way). Thousands-for-dollars would be 1,000x off."""
+    """Second, independent proof of the scale for shares: value / shares next to the median price the funds report in N-PORT for that month (within 3x either way)."""
     global _MARK
     if _MARK is None:
         import json
@@ -344,7 +324,7 @@ def per_share(h: dict, co: str) -> str:
     return f"{'ok' if ok else 'FAIL'}: value per share ${v / sh:,.2f}" + (f" (/{ratio} for the split)" if ratio != 1 else "") + f", N-PORT median price {k} ${mark[k]:,.2f}"
 
 
-def prove(f: Filing, h: dict, e: dict, co: str = "databricks") -> dict:
+def prove(f: Filing, h: dict, e: dict, co: str) -> dict:
     fields = [("qty", h["shares"] or h["par"], e.get("qty_factor") or e.get("unit_factor") or "1"), ("cost", h["cost_usd"], e.get("unit_factor") or "1"),
               ("value", h["fair_value_usd"], e.get("unit_factor") or "1"), ("commitment", h["commitment_usd"], e.get("unit_factor") or "1")]
     out = {k + "_w": "" for k, _, _ in fields}
@@ -457,8 +437,7 @@ def main():
     H = list(csv.DictReader(open(ev / "holdings_from_evidence.csv", encoding="utf-8")))
     PATHS = {r["sec_url"]: px.DUMPS / m.name.replace("_manifest.csv", "") / r["file"] for m in px.DUMPS.glob(f"{co}*_manifest.csv")
              for r in csv.DictReader(open(m, encoding="utf-8"))}
-    # A batch (WP_ONLY_URLS=<file of filing urls>): only the holdings of those filings are proved again; every other
-    # holding keeps its row from the last written_proof.csv (proved again when it has none). Same for ixbrl_printed.csv.
+    # A batch (WP_ONLY_URLS=<file of filing urls>): only the holdings of those filings are proved again; every other holding keeps its row from the last written_proof.csv
     only = os.environ.get("WP_ONLY_URLS")
     want = {l.strip() for l in open(only) if l.strip()} if only else None
     old = {r["evidence_id"]: r for r in csv.DictReader(open(ev / "written_proof.csv", encoding="utf-8"))} \
@@ -488,8 +467,7 @@ def main():
     print(collections.Counter(r["match"][:3] for r in res))
     if want is not None:
         print("WP_ONLY_URLS:", len(want), "filings; proved again", len(H) - kept, "holdings, kept from the last run", kept)
-    # Every iXBRL evidence row (in Holdings or not): the table row as printed on the page that holds its tags, so the
-    # evidence sheet shows printed text, never tag names. Empty when the tagged numbers are not inside one printed row.
+    # Every iXBRL evidence row (in Holdings or not): the table row as printed on the page that holds its tags, so the evidence sheet shows printed text, never tag names.
     ixw = csv.writer(open(ev / "ixbrl_printed.csv", "w", newline="", encoding="utf-8"))
     ixw.writerow(["evidence_id", "printed_row"])
     ixn = collections.Counter()

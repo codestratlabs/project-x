@@ -1,8 +1,4 @@
-"""A year is not an amount: a board table row ('Director since 2020') is not a position, a row with a real amount and no
-header is still held back (TELA Bio DEF 14A 0001104659-23-046172 and 0001104659-20-050364).
-
-    python pipeline/tests/test_tables.py
-"""
+"""A year is not an amount: a board table row ('Director since 2020') is not a position, a row with a real amount and no header is still held back"""
 import re
 import sys
 from pathlib import Path

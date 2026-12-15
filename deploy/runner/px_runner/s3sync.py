@@ -1,10 +1,4 @@
-"""S3 <-> local disk for one task: the key table of deploy/INTERFACES.md (Layout) and the transfers (Bucket).
-
-Nothing in raw/, input/, reference/ or runs/ is deleted. Two kinds of delete exist: publish replaces the workbook under
-reports/<co>/latest/, and a task's output folders under intermediate/<co>/<run_id>/ hold exactly what its latest
-attempt wrote (sync_dir, sync_file), so a re-run task never leaves an earlier attempt's files for the next task. A
-delete that S3 refuses fails the task (DeleteFailed), so no earlier file is left behind without an error.
-"""
+"""S3 <-> local disk for one task: the key table of deploy/INTERFACES.md (Layout) and the transfers (Bucket)."""
 from __future__ import annotations
 
 import os
@@ -24,8 +18,7 @@ class Loc(NamedTuple):
 
 
 class Layout:
-    """Every S3 key a task of one run reads or writes and its local path. R is PX_LOCAL_ROOT: the pipeline sees R/data
-    as PX_DATA, R/data/dumps as PX_DUMPS, R/finder as PX_FINDER_ROOT and R/work as PX_WORK."""
+    """Every S3 key a task of one run reads or writes and its local path."""
 
     def __init__(self, root: Path, repo: Path, co: str, run_id: str):
         R, i = Path(root), f"intermediate/{co}/{run_id}"
@@ -128,10 +121,7 @@ class Bucket:
 
     def upload_dir(self, src: Path, prefix: str, unchanged: dict[str, int] | None = None,
                    last: tuple[str, ...] = ()) -> list[tuple[str, Path]]:
-        """Every file under src to <prefix><relative path>, except half-written ones and, given unchanged
-        (key -> size), files already in S3 with the same size. Files whose names end with a suffix in last go up after
-        all the others, the files of each suffix after those of the one before it, so whoever finds such a file in S3
-        finds the files uploaded before it there too. Returns the (key, path) pairs uploaded."""
+        """Every file under src to <prefix><relative path>, except half-written ones and, given unchanged (key -> size), files already in S3 with the same size."""
         passes: list[list[tuple[str, Path]]] = [[] for _ in range(len(last) + 1)]
         for folder, _, names in os.walk(src):
             for name in sorted(names):
@@ -145,9 +135,7 @@ class Bucket:
         return sorted(job for jobs in passes for job in jobs)
 
     def sync_dir(self, src: Path, prefix: str, last: tuple[str, ...] = ()) -> list[tuple[str, Path]]:
-        """upload_dir (last: see there), then delete every other object under prefix: the prefix then holds what src
-        holds, and an earlier attempt's files that this one did not write are gone. Only for a task's own
-        intermediate/ folders."""
+        """upload_dir (last: see there), then delete every other object under prefix"""
         before = self.sizes(prefix)
         up = self.upload_dir(src, prefix, last=last)
         self.delete(sorted(set(before) - {k for k, _ in up}))
@@ -163,9 +151,7 @@ class Bucket:
         return []
 
     def delete(self, keys: list[str]) -> None:
-        """Delete keys, 1,000 per request. S3 checks a multi-object delete key by key and answers HTTP 200 also when it
-        deleted none of them, listing those under Errors (AccessDenied without s3:DeleteObject on the key, InternalError,
-        SlowDown); boto3 raises nothing for that, so this raises DeleteFailed."""
+        """Delete keys, 1,000 per request."""
         errors: list[dict] = []
         for i in range(0, len(keys), 1000):
             resp = self.s3.delete_objects(Bucket=self.name, Delete={"Objects": [{"Key": k} for k in keys[i:i + 1000]]})

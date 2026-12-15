@@ -1,24 +1,5 @@
 #!/usr/bin/env python3
-"""SEC rule filings and public comment letters of a company that is an exchange (an SEC self-regulatory organisation),
-downloaded next to its SEC filings so the rest of the pipeline reads them like any filing.
-
-    python tools/download_sec_comments.py kalshi [--dumps DIR] [--list-only]
-
-When it runs (registry/sources.json, source "sec", dataset "comments"):
-  The company is an exchange when one of its names (config name, company.legal_name, company.aliases) is an organisation
-  on SEC's list of self-regulatory organisations (sro_index_url), compared without punctuation and legal suffixes
-  ("KalshiEX LLC" = "KalshiEX LLC"; "Bitnomial" = "Bitnomial Exchange, LLC" once the word "exchange" is set aside).
-  company.sec_sro in the config (an SRO page name such as "kalshiex", or a list) names it directly. A company whose name
-  has the word "exchange" but is on no SRO page is reported and skipped; any other company is skipped silently.
-
-What is downloaded
-  From the exchange's SRO page: every rule filing (notice and its exhibits), and from each filing's comments page every
-  comment letter listed there (also letters SEC filed under another docket, as the page lists them).
-  Files go to <dumps>/<company>/SRO-NOTICE/, SRO-EXHIBIT/, SEC-COMMENT/ as <id>_<file>, and one row each is added to
-  <dumps>/<company>_manifest.csv (the same manifest as the SEC filings). They have no EDGAR accession number: the id is
-  SECWEB-<file name>, which the pipeline accepts (pipeline/evidence/finder_verdicts.py). A file already on disk and
-  not empty is never downloaded again; the listing pages are read at every run (new letters arrive).
-"""
+"""SEC rule filings and public comment letters of a company that is an exchange"""
 from __future__ import annotations
 
 import argparse

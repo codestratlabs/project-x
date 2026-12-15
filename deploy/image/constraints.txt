@@ -1,7 +1,4 @@
-# Exact versions for the image (pip install -c), so that every build installs the same libraries and they match the
-# local environment that produced the current workbooks (company-finder/.venv, Python 3.12, as of 14 November 2026).
-# company-finder/requirements.txt still says which packages are installed; this file only fixes their versions.
-# To move to newer versions: change them here, rebuild, and compare a workbook against the previous one.
+# Exact versions for the image (pip install -c), so that every build installs the same libraries and they match the local environment that produced the current workbooks
 beautifulsoup4==4.15.0
 certifi==2026.10.23
 charset-normalizer==3.5.2
@@ -40,9 +37,7 @@ tabulate==0.10.0
 typing-extensions==4.16.0
 urllib3==2.8.0
 xlsxwriter==3.3.1
-# The task wrapper's dependency (boto3), as resolved on 17 November 2026. python-dateutil differs from the local
-# 4.0.0 because botocore requires python-dateutil<3 (so tzdata, which only dateutil 4 needs, is not installed); in
-# the pipeline only pandas uses it (tools/build_formd_db.py, which no task runs).
+# The task wrapper's dependency (boto3), as resolved on 17 November 2026. python-dateutil differs from the local 4.0.0 because botocore requires python-dateutil<3
 boto3==1.44.4
 botocore==1.44.4
 jmespath==1.1.0

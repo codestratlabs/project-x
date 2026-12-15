@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""The findings workbook in the shared team layout (About sheet, one sheet per finding type, every value next to the same
-value as written in the source, a Match column, the ground truth row or sentence, the printed page, and a link that opens
-the filing at the text). Everything comes from the verified evidence files and the structured records; no model is used.
-
-    python findings_excel.py <company> "<Company name>" <output folder>
-"""
+"""The findings workbook in the shared team layout"""
 from __future__ import annotations
 
 import bisect
@@ -44,9 +39,7 @@ LOOKF = {r["accession"]: r["why"] for r in rd(ev / "lookalike_filings.csv")}   #
 
 
 def lookalike_text(why: str, printed: list) -> str:
-    """The look-alike reason as shown: its example name ("e.g. Horizon3 Investment Management LLP") only when the filing prints
-    that phrase as one piece of text, i.e. inside one of the rows this sheet lists for the filing. company-finder can read two
-    lines of a PDF as one ("Caribbean, Bermuda" + "Horizon3" -> "Bermuda Horizon3"); such an example is left out."""
+    """The look-alike reason as shown: its example name ("e.g. Horizon3 Investment Management LLP") only when the filing prints that phrase as one piece of text, i.e"""
     m = re.search(r" \(e\.g\. (.+)\)$", why)
     norm = lambda x: " ".join(str(x).split()).lower()          # noqa: E731
     if m and not any(norm(m[1]) in norm(t) for t in printed):
@@ -62,8 +55,7 @@ def enc(x: str) -> str:
 
 
 def link(url: str, text: str, prefix: str = "") -> str:
-    """Opens the filing scrolled to the text, highlighted. The prefix (the words printed just before) picks the right place
-    when the same text appears more than once."""
+    """Opens the filing scrolled to the text, highlighted."""
     if not text or not url.lower().endswith((".htm", ".html")):
         return url
     clean = lambda x: re.sub(r"\s+([,.;:)%])", r"\1", re.sub(r"\(\s+", "(", " ".join(x.split())))   # as the browser shows it   # noqa: E731
@@ -72,9 +64,7 @@ def link(url: str, text: str, prefix: str = "") -> str:
 
 
 def row_link(url: str, loc: dict, text: str, prefix: str = "") -> str:
-    """A row's link as the locator checked it against the filing (evidence/fragments.py): "keep" (or an older locator
-    file) is the link as before; "text" searches a longer text printed only on this row; "range" searches start,end (a text
-    printed once just above the row, then the row's own text); "plain" opens the filing without a search."""
+    """A row's link as the locator checked it against the filing (evidence/fragments.py): "keep" (or an older locator file) is the link as before"""
     mode = loc.get("link_mode") or "keep"
     if mode == "keep" or not url.lower().endswith((".htm", ".html")):
         return link(url, text, prefix)
@@ -85,9 +75,7 @@ def row_link(url: str, loc: dict, text: str, prefix: str = "") -> str:
 
 
 def best_link(url: str, loc: dict, text: str, prefix: str = "") -> str:
-    """The row's link: the locator's browser-rule directive (evidence/textlink.py, EC-36/EC-38) when it lands on the row,
-    else the fragments.py link (row_link). An older locator file (directive + link_check, no directive_check) keeps its
-    directive as before."""
+    """The row's link: the locator's browser-rule directive (evidence/textlink.py, EC-36/EC-38) when it lands on the row, else the fragments.py link (row_link)."""
     if loc.get("directive") and url.lower().endswith((".htm", ".html")) and (
             loc.get("directive_check") == "lands on the row" or ("directive_check" not in loc and loc.get("link_check"))):
         return url + "#:~:text=" + loc["directive"]
@@ -147,8 +135,7 @@ def sheet(wb, title, cols, rows, side=()):
 fmt = lambda v: f"{float(v):,.0f}" if v not in ("", None) else ""   # noqa: E731
 wb = Workbook()
 
-# Holdings (filings): each number, the scale and the date as written in the filing, read again from the filing by
-# evidence/written_proof.py; Match is computed there from those printed values, never assumed
+# Holdings (filings): each number, the scale and the date as written in the filing, read again from the filing by evidence/written_proof.py
 WP = {r["evidence_id"]: r for r in rd(ev / "written_proof.csv")}
 missing = [h["evidence_id"] for h in H if h["evidence_id"] not in WP]
 if missing:
@@ -173,8 +160,7 @@ HC = [("#", "#", 5), ("holder", "Holder", 26), ("hsrc", "How the holder is named
 side = {"sh": "p", "sh_w": "g", "cost": "p", "cost_w": "g", "fv": "p", "fv_w": "g", "cm": "p", "cm_w": "g", "asof": "p", "asof_w": "g"}
 sheet(wb, "Holdings (filings)", HC, hold, side)
 
-# N-PORT holdings (structured records). "As filed" is read from the filing's own N-PORT XML (dumps/<co>_nport/xml/<accession>.xml.gz):
-# the <invstOrSec> whose balance and valUSD equal the record, its numbers exactly as the XML writes them.
+# N-PORT holdings (structured records).
 import gzip as _gz
 _XML = {}
 
@@ -241,7 +227,6 @@ NC = [("#", "#", 5), ("rd", "Report date", 11), ("house", "Fund house (team data
 sheet(wb, "N-PORT holdings", NC, npr, {"units": "p", "units_w": "g", "val": "p", "val_w": "g"})
 
 # Form D offerings (structured records): one row per offering, its latest filing; the earlier filings of the same offering
-# (an amendment restates the whole offering) are listed in their own column with their own values, as filed
 EARLIER: dict = {}
 for f in FD_ALL:
     if f.get("latest_of_offering") == "no":
@@ -260,8 +245,7 @@ def earlier(r) -> str:
         f"sold ${fmt(f['total_amount_sold'])}, investors {exact(f['total_investors'])}" for f in xs)
 
 
-# the EDGAR folder of a filing is under the company's own CIK; the first part of the accession number is the CIK of whoever
-# submitted the filing, a filing agent for some (Kalshi's 2025-26 Form Ds: agent 1231919), and a folder under it does not exist
+# the EDGAR folder of a filing is under the company's own CIK; the first part of the accession number is the CIK of whoever submitted the filing, a filing agent for some
 CO_CIK = str(json.load(open(px.config_path(co), encoding="utf-8"))["company"]["cik"]).lstrip("0")
 fdr = []
 for r in FD:
@@ -309,8 +293,7 @@ IXP = {x["evidence_id"]: x["printed_row"] for x in rd(ev / "ixbrl_printed.csv")}
 
 
 def readable(r: dict) -> str:
-    """The evidence as filed, without markup: a table row or sentence as printed; iXBRL tags and N-CEN XML fields as
-    'name = value', the value exactly as the filing gives it (iXBRL: with the tag's scale and sign applied)."""
+    """The evidence as filed, without markup: a table row or sentence as printed; iXBRL tags and N-CEN XML fields as 'name = value', the value exactly as the filing gives it"""
     x = r["raw"]
     if r["method"] == "iXBRL tag" and IXP.get(r["evidence_id"]):      # the table row printed on the page around the tags
         return IXP[r["evidence_id"]]
@@ -337,8 +320,7 @@ BULLET = re.compile(r"[●•▪◦·○■□►➢✓*\-–—]")
 
 
 def table_text(x: str) -> str:
-    """A table row as a reader sees it. Filings often print a sign in its own cell: "(2,524" | ")" , "13" | "%", "$" | "1,000".
-    Those pieces are put back on their number; every value and every other cell stays as printed."""
+    """A table row as a reader sees it."""
     out = []
     for c in (c.strip() for c in x.split("|")):
         if out and re.fullmatch(r"[)%]{1,2}", c):          # a closing bracket or percent sign on its own
@@ -352,9 +334,7 @@ def table_text(x: str) -> str:
 
 
 def printed_date(r: dict) -> str:
-    """A row with no date of its own that is not a position: the one "as of" date printed for its whole table (in the
-    table's header or the heading / lead-in right above it), as YYYY-MM-DD like the other table dates. A position keeps
-    the date the pipeline checked it with, even when that is none (it is then held back for review)."""
+    """A row with no date of its own that is not a position: the one "as of" date printed for its whole table"""
     import datetime as dt
     if r.get("tier") != "not a position" or not r.get("printed_as_of"):
         return ""
@@ -395,9 +375,7 @@ WHY = lambda r: ("Verified: in Holdings" if r["evidence_id"] in held_ids else   
                  "Not a position: " + (subtotal[r["evidence_id"]] or "issuer subtotal") if r["evidence_id"] in subtotal else
                  "Not a position: no amount in the row" if not any(r.get(k) for k in ("qty", "cost", "value", "commitment")) else
                  "Not in Holdings: no rule placed this row (check by eye)")
-# A PDF line whose machine-read text is not words (prose_reader.unreadable: a scanned page's text layer read a stamp or seal
-# as symbols), a table line here or a "pdf unreadable" prose row below, keeps that text but labelled: the column promises
-# the words as printed
+# A PDF line whose machine-read text is not words
 SCAN = "scanned page: the PDF's machine-read text is unreadable; the printed words differ"
 NOT_PRINTED = f"NOT AS PRINTED ({SCAN}): "
 allr = []
@@ -410,10 +388,7 @@ for r in E.values():
                      form=r["form"], filer=re.sub(r"\s*\(CIK \d+\)", "", r["filer"]), filed=r["file_date"], asof=r.get("report_date") or r["as_of"] or printed_date(r),
                      text=readable(r).replace(" | ", " ", 1) if li else NOT_PRINTED + readable(r) if garbled else readable(r), status=WHY(r), page=l_.get("page", ""),
                      link=best_link(r["url"], l_, l_.get("search_text", ""), cell_prefix(r["raw"], l_.get("prefix", ""), l_.get("search_text", ""))), acc=r["accession"]))
-# Mentions outside tables, read again by the filing's structure (evidence/prose_reader.py): the sentence that names the
-# company with its whole block, or a name / heading / cell that is not a sentence. Mentions inside hidden XBRL data are
-# not on any page and are counted on the About sheet, not listed.
-# A sentence is shown whole (Excel's cell limit is 32,767); other kinds are cut at 1,000 characters.
+# Mentions outside tables, read again by the filing's structure (evidence/prose_reader.py)
 PATHS = {r["sec_url"]: px.DUMPS / m.name.replace("_manifest.csv", "") / r["file"] for m in px.DUMPS.glob(f"{co}*_manifest.csv")
          for r in csv.DictReader(open(m, encoding="utf-8"))}
 _blocks: dict = {}
@@ -421,8 +396,7 @@ PNO_BLOCK = re.compile(r"</?(?:p|div|li|td|th|tr|table|h[1-6]|blockquote|center)
 
 
 def paragraph_no(url: str, pos) -> object:
-    """The paragraph number of character pos in the filing at url: block tags (p, div, li, td ...) closed before it, on the
-    same text the scan read; "" when the row has no position in an HTML / text file."""
+    """The paragraph number of character pos in the filing at url: block tags (p, div, li, td ...) closed before it, on the same text the scan read"""
     p_ = PATHS.get(url)
     if not str(pos).isdigit() or p_ is None or not p_.exists() or p_.suffix.lower() not in (".htm", ".html", ".txt"):
         return ""
@@ -444,9 +418,7 @@ KIND = {"sentence": ("sentence", "Sentence that names the company"), "pdf line":
         "pdf table line": ("PDF table line", "Held back: a line of a PDF table that names the company; its amounts are not read by rule, check by eye"),
         "pdf unreadable": ("PDF text, unreadable", f"Held back: {SCAN}; read the page itself")}
 n_hidden = 0
-# PX_LAYER_LLM=1 (opt-in, evidence/layer_trim.py): for a "hidden text" mention, the passage a language model pointed at in
-# the text layer, used only when every check of layer_trim passed (a verbatim piece of the layer that holds the name).
-# Without the flag the workbook is the rule-only one.
+# PX_LAYER_LLM=1 (opt-in, evidence/layer_trim.py)
 LAYER = {(r["url"], r["pos"]): r for r in rd(ev / "layer_trim.csv")} if os.environ.get("PX_LAYER_LLM") == "1" and (ev / "layer_trim.csv").exists() else {}
 n_layer, layer_seen = 0, set()
 LONGEST = {}                         # two mentions in one statement: the longest checked paragraph of the two is listed
@@ -486,8 +458,7 @@ AC = [("#", "#", 6), ("kind", "Kind", 11), ("form", "Form", 8), ("filer", "Filed
       ("text", "Evidence (table row or sentence, as printed)", 80), ("para", "Whole paragraph (sentences only)", 90), ("pno", "Paragraph no.", 9), ("status", "What happened to it", 44), ("page", "Page", 9), ("link", "Source (opens at the text)", 10)]
 sheet(wb, "All evidence", AC, allr)
 
-# Indirect mentions: pronouns (it / its / they / the company ...) the model tied to the company, only where the paragraph
-# does not name the company itself (a paragraph that names it is already in All evidence from string match)
+# Indirect mentions: pronouns (it / its / they / the company ...) the model tied to the company, only where the paragraph does not name the company itself
 IND = rd(px.OUT / co / "indirect_located.csv") if (px.OUT / co / "indirect_located.csv").exists() else []
 
 
@@ -517,9 +488,7 @@ ind.sort(key=lambda r: (r["filed"], r["acc"]))
 sheet(wb, "Indirect mentions", IC, ind)
 n_ind_sent = sum(1 for r in IND if r.get("decided_by") == "llm")
 
-# N-PORT holders: the fund's own reports (N-CSR, N-CSRS, ...) that EDGAR full-text search found for the name, i.e. the filings
-# by the same registrant CIK in the download list, and how many All evidence rows each gives for the company. An N-PORT
-# holder with none is flagged: the holding is then shown by N-PORT alone, with no report of the fund that was read.
+# N-PORT holders: the fund's own reports (N-CSR, N-CSRS, ...) that EDGAR full-text search found for the name, i.e
 MAN = rd(px.DUMPS / f"{co}_manifest.csv")
 by_cik = collections.defaultdict(list)
 for m_ in MAN:

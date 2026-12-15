@@ -1,12 +1,4 @@
-"""Sentence boundaries in filing text, with no model.
-
-A full stop ends a sentence only when the word before it is not an abbreviation. Titles ("Mr.", "Dr."), initials
-("Michael L. Favet"), "v." of a case name ("KalshiEx LLC v. Flaherty") and multi-dot abbreviations ("Ph.D.", "U.S.") never
-end a sentence by themselves. Company suffixes
-("Inc.", "Corp.", "Ltd.") and "U.S." end one only when the next word plainly starts a sentence ("... Lungpacer, Inc. The
-Company ..."), because in lists of companies ("Othera Pharmaceuticals Inc. Intact Vascular, Inc.") they do not.
-A semicolon never ends a sentence: it joins clauses or list items of one sentence. A bullet starts a new item.
-"""
+"""Sentence boundaries in filing text, with no model."""
 from __future__ import annotations
 
 import re

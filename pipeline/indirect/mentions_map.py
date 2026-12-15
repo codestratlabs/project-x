@@ -1,6 +1,4 @@
-"""The company-finder mentions of one filing, mapped to the filing's paragraphs: which listed company is named in which
-paragraph (load_mentions, locate), which company filed the document (pick_filer), and whether a paragraph is a table.
-"""
+"""The company-finder mentions of one filing, mapped to the filing's paragraphs: which listed company is named in which paragraph"""
 from __future__ import annotations
 
 import ast
@@ -65,10 +63,7 @@ def _snippet(m: dict) -> str:
 
 
 def locate(mentions: list[dict], paras: list[c.Para]) -> tuple[dict[int, dict[str, str]], int]:
-    """Map each mention to a document paragraph. Returns ({pid: {company_id: name}}, unmapped_count).
-    First on the page the pipeline reported (PDFs). If that fails (HTML filings: the pipeline's page numbers do not
-    match the pages the viewer lays out), search the whole document for the mention's own sentence; when the same
-    sentence appears several times, the mentions are assigned to its occurrences in page order."""
+    """Map each mention to a document paragraph."""
     by_page = collections.defaultdict(list)
     for p in paras:
         by_page[p.page].append(p)
@@ -96,8 +91,7 @@ def locate(mentions: list[dict], paras: list[c.Para]) -> tuple[dict[int, dict[st
             hit = hits[min(used[key], len(hits) - 1)]
             used[key] += 1
         else:
-            # last resort: the sentence spans several short paragraphs (table cells, lists): take the paragraph that
-            # contains the matched word, nearest to the page the pipeline reported
+            # last resort: the sentence spans several short paragraphs (table cells, lists)
             word_hits = [p for p in paras if m["text"] and has_word(p.text, m["text"])]
             if not word_hits:
                 unmapped += 1

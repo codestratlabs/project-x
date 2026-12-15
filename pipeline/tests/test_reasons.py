@@ -1,11 +1,4 @@
-"""Why a row is not the company, from the row's own text (finder_verdicts.row_reason / precise). Cases cut from real filings:
-Australian Canadian Oil Royalties 10-KSB 0001061288-03-000003 (a PDF text layer that splits "summ arize"), GoAmerica 10-K
-0000891092-08-001788 and T. Rowe Price N-CSR 0001206774-19-002278 (the word split in the HTML, shown whole on the page),
-Bayer 20-F 0001326932-06-000060, 0001156973-05-000310 and 6-K 0001326932-06-000270 (the Arize rice seed trademark),
-Acuity Brands 10-Q 0001144215-24-000044 (the Arize lighting brand, once with its mark, once without).
-
-    python pipeline/tests/test_reasons.py
-"""
+"""Why a row is not the company, from the row's own text (finder_verdicts.row_reason / precise)."""
 import ast
 import re
 import sys

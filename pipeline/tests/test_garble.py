@@ -1,10 +1,4 @@
-"""A PDF's machine-read text that is not words: the text layer of a scanned page reads a notary stamp ("Notarized online
-using audio-video communication ... Notary Public") as symbols (Bryan Garnier Securities X-17A-5 0001478318-23-000002,
-page 2, row 222 of the Arize AI workbook). Readable text, with a stray misread or with symbols printed text does use, is
-not flagged (Kalshi 8-Ks 0001193125-26-061469 and -369668, 424B3 0001213900-26-086707, Roivant 8-K 0001193125-21-284927).
-
-    python pipeline/tests/test_garble.py
-"""
+"""A PDF's machine-read text that is not words: the text layer of a scanned page reads a notary stamp ("Notarized online using audio-video communication ..."""
 import ast
 import re
 import sys

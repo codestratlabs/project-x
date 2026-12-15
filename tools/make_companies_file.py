@@ -1,23 +1,5 @@
 #!/usr/bin/env python3
-"""Company-finder input CSV (id, canonical_name, aliases, description) from pipeline/config/<co>.json.
-
-    python tools/make_companies_file.py outreach                      # -> <PX_FINDER_ROOT>/input/outreach_input.csv
-    python tools/make_companies_file.py outreach --out companies.csv [--config pipeline/config/outreach.json] [--name "..."]
-
-* id: "C" + company.cik (10 digits), else <co>. canonical_name: the legal name -- company.legal_name, else --name (the
-  --name run_company.py uses, "Get Heal, Inc."), else the config "name". aliases: the config "name" and
-  company.aliases (the canonical name and case-insensitive repeats left out), joined by "|".
-* An existing file is not overwritten: the row of the company (same id, or a canonical name or alias equal to one of
-  its names) keeps its id, canonical_name and aliases (prepare_targeted.py copies canonical_name into every prepared
-  filing) and only gets the description column filled; other rows and columns stay as they are. --force rewrites the
-  file from the config.
-* description: company.description (one or two sentences: what the company does, where, any former name). The
-  disambiguation pass of company_finder.py --llm-disambiguate gives it to the model with each mention, so a look-alike
-  organisation ("... Community Outreach Corp", a hospital board) can be told apart from the company. Without it the
-  model judges from the name and excerpt alone: the file is still written, with a warning.
-* Short names a filer defines for the company ("Arize AI, Inc. (“Arize”)"), learned by tools/download_filings.py into
-  <dumps>/<company>_short_names.csv, are added to the aliases when that file exists (run the download first to use them).
-"""
+"""Company-finder input CSV (id, canonical_name, aliases, description) from pipeline/config/<co>.json."""
 import argparse
 import csv
 import json

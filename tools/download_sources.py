@@ -1,19 +1,5 @@
 #!/usr/bin/env python3
-"""Step 0 for one company: download every source in registry/sources.json, SEC filings and the government sources
-together, each by the program the registry names as its runner. Nothing already downloaded is downloaded again (each
-dataset's unique_key and refresh in the registry).
-
-    python tools/download_sources.py kalshi                      # everything switched on in the registry
-    python tools/download_sources.py kalshi --only sec           # SEC filings only (= tools/download_filings.py kalshi)
-    python tools/download_sources.py kalshi --only dol sbir      # government sources only
-    python tools/download_sources.py kalshi --dumps DIR --years 2023 2024 --term "Kalshi Inc"   (unknown options go to download_filings.py)
-
-Runners
-  tools/download_filings.py   SEC filings -> <PX_DUMPS>/<company>/ + <company>_manifest.csv (as before)
-  tools/download_sec_comments.py  exchanges only: SEC rule filings + comment letters -> the same folder and manifest
-  govsources                  DOL, SBIR, SEC IAPD ... -> <PX_WORK>/out/<company>/govsources/ (+ shared bulk files in <PX_WORK>/gov_bulk/)
-A runner that fails is reported and the others still run; the exit code is 1 when any failed.
-"""
+"""Step 0 for one company: download every source in registry/sources.json, SEC filings and the government sources together"""
 from __future__ import annotations
 
 import argparse

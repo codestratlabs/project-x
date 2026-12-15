@@ -1,16 +1,4 @@
-"""A real run of the aliases and records tasks for Lungpacer: the real pipeline scripts against moto S3.
-
-Opt-in: it needs a Python with the pipeline's dependencies and the Lungpacer reference data.
-
-    PX_TEST_PIPELINE_PYTHON=<company-finder/.venv/bin/python> \
-    PX_TEST_FORMD_DB=<.../formd.duckdb> PX_TEST_DOL_DIR=<.../employee_docs/raw> \
-    [PX_TEST_NPORT_CSV=<.../lungpacer_nport/nport_holdings.csv>] [PX_TEST_EXPECT_WORK=<work folder of a local run>] \
-    python -m pytest tests/test_real_lungpacer.py -s
-
-pipeline/ and tools/ are copied to a temporary repo (PX_REPO), so the config the runner writes never lands in the
-checkout, and no company-finder/.env is in reach. The data files are copied before they are seeded, and checked
-unchanged afterwards. With PX_TEST_EXPECT_WORK the records are compared byte for byte with that earlier run.
-"""
+"""A real run of the aliases and records tasks for Lungpacer: the real pipeline scripts against moto S3."""
 import csv
 import hashlib
 import io
@@ -76,8 +64,7 @@ def test_aliases_and_records_for_lungpacer(aws, tmp_path):
     assert rows == [{"id": "C" + cfg["company"]["cik"].zfill(10), "canonical_name": canonical, "aliases": "|".join(aliases),
                      "description": cfg["company"].get("description", "")}]
 
-    # records: Form D built from the database, DOL 401(k) rows written; welfare_plans_by_year.csv is not produced
-    # today, so records.py reports the DOL step incomplete after writing them (ARCHITECTURE section 8)
+    # records: Form D built from the database, DOL 401(k) rows written
     out = rec["tasks"]["records"]["outputs"]
     nport = bool(ENV["PX_TEST_NPORT_CSV"])
     assert out["nport"] == ("reference" if nport else "none")

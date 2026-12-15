@@ -1,7 +1,4 @@
-"""tools/download_sec_comments.py: which companies are exchanges, and how the SEC pages are read (offline).
-
-    python pipeline/tests/test_sec_comments.py
-"""
+"""tools/download_sec_comments.py: which companies are exchanges, and how the SEC pages are read (offline)."""
 import re
 import sys
 from pathlib import Path

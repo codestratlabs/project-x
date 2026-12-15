@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Lines of a filing made of absolutely placed text boxes (HTML converted from PDF: every word or cell is a
-<div style="position:absolute; top:..; left:..">). Boxes on the same line (same top) are one printed line, ordered by
-left; white text (invisible filler) is dropped. A table row is such a line, and its column headers are the lines above
-it that name columns (Shares, Value, Cost ...).
-"""
+"""Lines of a filing made of absolutely placed text boxes (HTML converted from PDF: every word or cell is a <div style="position:absolute; top:..; left:..">)."""
 from __future__ import annotations
 
 import bisect
@@ -66,8 +62,7 @@ NUMERIC_ROLES = ("qty", "cost", "value", "commitment", "funded")
 
 
 def number(c: str):
-    """A cell that is only a number (with $, brackets, commas): its value with sign; None otherwise (dates, %, words,
-    footnote marks like (8))."""
+    """A cell that is only a number (with $, brackets, commas): its value with sign; None otherwise (dates, %, words, footnote marks like (8))."""
     s = c.strip().rstrip("*†‡")
     m = NUM.match(s)
     if not m or re.search(r"\d/\d|%", s) or s.count("(") != s.count(")"):
@@ -85,8 +80,7 @@ def is_header_line(cells: list) -> bool:
 
 
 def header_columns(L: Layout, i: int, col_of, want: int) -> list:
-    """Column labels of the nearest header above line i that has exactly `want` numeric columns: [(x1, label, role)].
-    Words of one label can sit on two or three lines ("Fair" over "Value"); words whose boxes overlap in x are one column."""
+    """Column labels of the nearest header above line i that has exactly `want` numeric columns: [(x1, label, role)]."""
     j = i - 1
     while j >= 0:
         if not is_header_line(L.lines[j][3]):
@@ -115,9 +109,7 @@ def header_columns(L: Layout, i: int, col_of, want: int) -> list:
 
 
 def filing_header(L: Layout, col_of, want: int) -> list:
-    """The column order the filing's own schedule headers print, when the header is not on the row's page: the numeric
-    column labels of every header line in the filing (label words only, other words on the line ignored), in x order;
-    the most common sequence with `want` columns. [] when the filing prints none."""
+    """The column order the filing's own schedule headers print, when the header is not on the row's page: the numeric column labels of every header line in the filing"""
     if not hasattr(L, "_seqs"):
         seqs = []
         for i, ln in enumerate(L.lines):
@@ -142,8 +134,7 @@ def filing_header(L: Layout, col_of, want: int) -> list:
 
 
 def record(L: Layout, i: int, name_left: float) -> tuple:
-    """(cells of the holding, line index where its numbers are): the name's line, and the next lines while the holding's
-    text runs on (no number yet, the next line starts at or right of the name)."""
+    """(cells of the holding, line index where its numbers are): the name's line, and the next lines while the holding's text runs on"""
     cells = list(L.lines[i][3])
     j = i
     while not any(number(c[2]) is not None and c[0] > name_left for c in cells) and j + 1 < len(L.lines) and j - i < 3:
@@ -156,10 +147,7 @@ def record(L: Layout, i: int, name_left: float) -> tuple:
 
 
 def assign(L: Layout, i: int, cells: list, col_of) -> tuple:
-    """({role: cell text}, {role: header words}, why) for the record's numbers. Each number takes the column label printed
-    above it: the nearest label words above whose right edge lines up with the number's right edge (numbers and their
-    labels are right-aligned). A number with no label above it, or two numbers under one label, is not given a column:
-    nothing is assigned by order alone."""
+    """({role: cell text}, {role: header words}, why) for the record's numbers."""
     nums, depth = [], 0
     for c in cells:                                  # a number inside the name's brackets is part of the name: "(Acquired
         if number(c[2]) is not None:                 # 10/22/19, cost $3,030,0 | 10 )" split one printed cost over two boxes
@@ -198,8 +186,7 @@ def assign(L: Layout, i: int, cells: list, col_of) -> tuple:
             continue
         got[role], labels[role] = c[2], label
     if len(left) == 1 and got and at:
-        # one number left without a label above it (the converter lost that label's position): the header lines next to
-        # the labels found must name exactly one more numeric column, and the number takes it
+        # one number left without a label above it (the converter lost that label's position)
         names = set()
         for j in range(max(0, min(at) - 2), min(len(L.lines), max(at) + 2)):
             for x in L.lines[j][3]:

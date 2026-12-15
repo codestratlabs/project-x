@@ -1,20 +1,4 @@
-"""Indirect mentions (we / our / it / they / the Company ...) of the companies in the passed list.
-
-Scope     Only the companies in the pipeline result passed with --mentions (final.json or *_mentions.csv).
-Method    1. Code finds EVERY trigger word in the PDF paragraphs (nothing is left to the model to "notice").
-          2. First-person words (we, our, us) and defined terms (the Company, the Fund ...) are the filer's by rule.
-          3. Third-person words (it, its, they, their, them) are decided by the LLM, only where a listed company is
-             mentioned within --window paragraphs, choosing from that closed list or NONE.
-          4. Every trigger is written to the audit file with its status, so the counts can be reconciled with the
-             filing text.
-Outputs   <out dir>/<pdf>_indirect_mentions.csv      one row per resolved mention (page, paragraph, context ...)
-          <out dir>/<pdf>_indirect_all_triggers.csv every trigger and what happened to it (audit)
-          <out dir>/<pdf>_indirect_run.json         settings, counts, tokens, cost, time, rate limits
-
-Usage:
-  company-finder/.venv/bin/python pipeline/indirect/indirect_mentions.py FILING --mentions <filing>_mentions.csv
-        [--model openai/gpt-4.1] [--window 2] [--filer-rows paragraph|occurrence] [--dry-run]
-"""
+"""Indirect mentions (we / our / it / they / the Company ...) of the companies in the passed list."""
 from __future__ import annotations
 
 import argparse
@@ -137,8 +121,7 @@ line of business) means the name in the text is another organisation: answer NON
 
 
 def load_profiles(path: str, scope) -> str:
-    """'<id> <name>: <description> (other names: ...; key people: ...)' for each listed company of this filing found in
-    the profile file (input/<co>_input.csv: id, canonical_name, aliases, description, key_people)."""
+    """'<id> <name>: <description> (other names: ...; key people: ...)' for each listed company of this filing found in the profile file"""
     if not path:
         return ""
     rows = {r["id"]: r for r in csv.DictReader(open(path, encoding="utf-8"))}
@@ -168,8 +151,7 @@ def _norm(x: str) -> str:
 
 
 def antecedent_ok(scope: s.Scope, pid: int, r: dict, ref: str, ant: str, window: int) -> str:
-    """Code check of the model's answer: the antecedent it names is printed before the word (in this paragraph or the
-    ones above it) or in the same sentence, and it contains the company's name. Returns "" if fine, else the problem."""
+    """Code check of the model's answer: the antecedent it names is printed before the word"""
     a = _norm(ant)
     if not a:
         return "no antecedent given"
@@ -193,9 +175,7 @@ MAIN_COLS = ["page", "paragraph_no", "trigger", "trigger_type", "count", "compan
 
 
 def trigger_rows(scope: s.Scope, window: int, skip_tables: bool, implicit: str) -> tuple[list[dict], dict]:
-    """All trigger occurrences, with rule decisions applied. Returns (rows, llm_units by paragraph id).
-    implicit: where the filer counts as 'mentioned nearby' without its name: 'defined' = a defined term
-    (the Company, the Fund...) within the window, 'any' = also we/our/us, 'off' = only its name."""
+    """All trigger occurrences, with rule decisions applied."""
     fid = scope.cid(scope.filer_id)
     rows, units = [], {}
     cue_types = {"off": set(), "defined": {"defined_term"}, "any": s.FILER_RULE_TYPES}[implicit]

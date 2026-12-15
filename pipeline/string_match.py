@@ -1,36 +1,5 @@
 #!/usr/bin/env python3
-"""String-match evidence: every printed mention of the company's aliases in its downloaded SEC filings, one row per
-paragraph, each row checked by a language model, written to one workbook.
-
-    python pipeline/string_match.py <company> --card <company card.xlsx> --dest <folder> [--name "Example AI"]
-
-Steps (nothing else decides a row):
-  1. card        the company card (S3 Documents card workbook, given by --card). Read from it: the aliases to search
-                 (Names_Aliases rows with alias_polarity "alias", plus every spelling the row's notes list after
-                 "Also written:"), and the card context for the model (see card_facts / card_context).
-                 A card in another layout is read generically (card_facts_any): every sheet with its headers goes to
-                 the model, the names and their roles are found by what the columns hold; its Form D offerings come from
-                 the team database (formd_from_db).
-                 Searched: every name of the company and of its group entities (a group name that contains another
-                 searched name is found through it). Anti-aliases and context guards are not searched: they are told to the model.
-  2. download    EDGAR full-text search for every searched name and download of the filings found (tools/download_filings.py;
-                 files on disk are kept; once a day per list of names, --download forces it, --no-download skips it).
-  3. string match   each filing in <PX_DUMPS>/<company>*_manifest.csv (N-PORT and Form D left out) is searched for every
-                 alias as whole words (no letter or digit right before or after, also behind a formatting tag; any case;
-                 "X AI, Inc." also matches "X AI Inc"). A match inside an HTML tag or a part of the file that is not
-                 printed (ix:header, script, display:none) is counted and left out. For each printed mention: its
-                 sentence and its paragraph (a table row for a table cell), the text just before and after, its page.
-  4. dedup       inside one filing only: one row per paragraph (further sentences of the paragraph join its row with
-                 " […] "), and the same paragraph text printed again in the same filing is listed once, with every page.
-  5. model       Claude Haiku 5.5 through OpenRouter (--model), reasoning effort high (--effort); rows in batches
-                 (--batch, default 20) per call; the whole card context in the system message, each row with the card's
-                 own note on its filing when the card has one. Answer per row: a one-sentence reason first, then
-                 yes / no / unsure.
-  6. workbook    <name>_string_match.xlsx, one file. Sheet "Evidence": rows the model answered yes. Sheet "LLM unsure or no":
-                 the others, with its reason. Sheets "Form D filings / offerings / people" and "N-PORT": the company's Form D
-                 and its N-PORT positions (one row per fund and filing), both from the team database (never SEC). Sheets "Card - <sheet>": the company card, copied as it is.
-                 summary.json beside it: counts of every step, per alias, and the model's calls, tokens and cost.
-"""
+"""String-match evidence: every printed mention of the company's aliases in its downloaded SEC filings, one row per paragraph, each row checked by a language model"""
 from __future__ import annotations
 
 import argparse
@@ -128,13 +97,7 @@ SCHEMA = {"name": "mention_checks", "strict": True, "schema": {"type": "object",
 
 
 def card_facts(card: Path) -> dict:
-    """Names and facts of the card's company (S3 Documents card). The model gets: Company_Profiles (the card's own profile of every
-    part of the card), Names_Aliases (every name with its role), X_Search_Terms, X_SPV_Vehicles and the SEC_Filings rows that carry
-    a reading, in full; Company_Card_View, FormD_Offerings and X_FormD_People for the search and the summary. Left out: the card's
-    bookkeeping (Sources, Source_Usage, X_Verification_Log, X_Alias_Coverage, Data_Dictionary, Controlled_Enums,
-    Normalization_Rules) and SEC_Filings rows that were only listed, never read.
-    This is the first card layout (Company_Card_View with company_id, Company_Profiles, Names_Aliases with alias_polarity).
-    A card in any other layout is read by card_facts_any, which needs no particular sheet or column."""
+    """Names and facts of the card's company (S3 Documents card)."""
     import openpyxl
     wb = openpyxl.load_workbook(card, read_only=True)
 
@@ -183,8 +146,7 @@ def card_facts(card: Path) -> dict:
              + next((f"; Form D industry group: {txt(o['industry_group'])}" for o in reversed(offs) if o.get("industry_group")), "")) if le else ""
     mine = lambda rows: [r for r in rows if r.get("company_id") in (None, "", cid)]   # noqa: E731
     untag = lambda x: re.sub(r"\s*\[S\d+\]", "", txt(x))       # noqa: E731  the card's source tags ([S293]) say nothing to the model
-    # the card's own profile: every part of the card (overview, people, entities, places, web, e-mails, events, patents and papers,
-    # SEC filings and Form D, market data, open issues, names), one line per field; the list of source ids is left out
+    # the card's own profile: every part of the card
     profile = [f"{txt(r.get('section'))} | {txt(r.get('field'))}: {untag(r.get('value'))}" for r in mine(sheet("Company_Profiles"))
                if r.get("field") and r.get("value") not in (None, "") and txt(r.get("field")) != "All sources behind this company"]
     # parts the profile shortens, given in full
@@ -210,7 +172,6 @@ def card_facts(card: Path) -> dict:
 
 # ---------------------------------------------------------------- a card in any other layout
 # Read by what its sheets hold, not by their names: every sheet is taken with its own header row and given to the model whole.
-# Nothing below needs a particular sheet or column to exist; what is not found is named in a warning on stderr.
 CARD_CELL = " ¦ "                                      # between the cells of a row (the cards' own texts use | and ;)
 CARD_ANTI, CARD_GUARD, CARD_GROUP = re.compile(r"anti|exclud|negativ|\bnot\b|collision", re.I), re.compile(r"guard|caution|warning", re.I), \
     re.compile(r"group|affiliat|subsidiar", re.I)
@@ -221,21 +182,7 @@ def warn(msg: str) -> None:
 
 
 def card_facts_any(card_name: str, wb) -> dict:
-    """card_facts for a card that is not in the first layout. Generic; every fact about the company goes to the model, in full:
-    - every sheet goes with its name, its columns once and every non-empty cell, never cut or sampled. Only what loses
-      nothing is shortened: empty cells and columns are skipped, a column with the same value in every row is said once, rows
-      that are exactly the same are given once with their count, a long text the card holds several times is written once.
-    - left out is only metadata about the card itself, known by header meaning plus content (see metadata()): internal keys
-      and hashes, links and titles that only say where a fact was read, places inside a source document, when the card was
-      built, method / confidence / verification fields; and sheets that describe the workbook (its columns, its list of
-      sources). Dates, links and numbers that are facts of the company stay; a column in doubt stays.
-    - in facts["card_reading"] (written to the summary): per sheet the columns kept, the columns dropped, the characters it adds;
-      self-check: every distinct non-empty value of every kept column is in the text (a line on stderr if one is missing).
-    - structured, found by meaning with fallbacks: the company name; from the sheet of names (sheet name with the word "alias", else
-      "name", that lists the company's own name) the names to search, the names that are not the company, the cautions and the group entities, by a column of
-      polarity words; without one, by a column that says whom each name belongs to (the company itself: searched; another
-      entity: group entity); without either, every name is searched; without a sheet of names, the company name. The
-      company's own SEC CIKs (for Form D from the team database): any row of one of its own names with a value labelled CIK."""
+    """card_facts for a card that is not in the first layout."""
     import datetime as dt
     txt = lambda x: re.sub(r"\s+", " ", str(x if x is not None else "")).strip()                      # noqa: E731
     key = lambda x: re.sub(r"[^a-z0-9]+", " ", txt(x).lower()).strip()                                 # noqa: E731
@@ -462,8 +409,7 @@ def card_facts_any(card_name: str, wb) -> dict:
 
 
 def from_db(cache: Path, get, limit: int, refresh: bool) -> tuple:
-    """(data, error) of one question to the team database: kept in `cache`, asked again only with --refresh-db or when the
-    file is not there. The question runs in a thread with a time limit: the run goes on whatever happens."""
+    """(data, error) of one question to the team database: kept in `cache`, asked again only with --refresh-db or when the file is not there."""
     import threading
     if cache.exists() and not refresh:
         return json.loads(cache.read_text(encoding="utf-8")), ""
@@ -487,11 +433,7 @@ def from_db(cache: Path, get, limit: int, refresh: bool) -> tuple:
 
 
 def formd_from_db(facts: dict, work: Path, refresh: bool = False) -> None:
-    """Form D of the company's own CIKs from the team database (sources/formd_db.py: RDS, never SEC). The rows go to the
-    workbook's Form D sheets (facts["formd_sheets"]) for every card; they go to the model's context (facts["formd"],
-    facts["people"]) only for a card that carries no Form D sheet itself. The fetched rows are kept in
-    <work>/formd_db_<cik>.json. Whatever goes wrong (no CIK in the card, the database not reached) is a warning and
-    facts["formd_note"]: the run goes on."""
+    """Form D of the company's own CIKs from the team database (sources/formd_db.py: RDS, never SEC)."""
     in_context = facts.get("layout") == "sheets" and not facts.get("card_has_formd_sheet")
     ciks = facts.get("own_ciks") or [c.zfill(10) for c in dict.fromkeys(re.findall(r"(?<!\d)\d{4,10}(?!\d)", facts.get("ciks", "")))]
     facts["formd_sheets"] = {}
@@ -549,10 +491,7 @@ out = {"key": ARGS["key"],
 
 
 def nport_from_db(facts: dict, work: Path, refresh: bool = False) -> None:
-    """N-PORT of the company from the team database (never SEC), for the workbook's N-PORT sheet: facts["nport"] =
-    (columns, rows) and facts["nport_note"]. The rows are the team's table of the company's positions, found by the
-    company's CIKs: one row per fund and filing. Structured rows: no model reads them. Kept in <work>/nport_db.json
-    (asked again when the CIKs change, or with --refresh-db)."""
+    """N-PORT of the company from the team database (never SEC), for the workbook's N-PORT sheet: facts["nport"] = (columns, rows) and facts["nport_note"]."""
     import os
     sys.path.insert(0, str(HERE / "sources"))
     table = os.environ.get("PX_NPORT_TABLE", NPORT_TABLE)
@@ -584,8 +523,7 @@ def nport_from_db(facts: dict, work: Path, refresh: bool = False) -> None:
 
 
 def alias_re(alias: str, raw: bool) -> re.Pattern:
-    """The alias as whole words: its words in order, with spaces / punctuation (in raw HTML also inline tags and
-    entities) between them, and no letter or digit right before or after."""
+    """The alias as whole words: its words in order, with spaces / punctuation"""
     if re.search(r"[^\W\d_]", re.sub(r"[A-Za-z]", "", alias)):        # a name with letters of another script: its own words in order;
         words = re.findall(r"\w+", alias)                             # the word-edge rule only where the name starts or ends in A-Z / 0-9
         edge = lambda ch, look: look if re.fullmatch(r"[A-Za-z0-9]", ch) else ""   # noqa: E731
@@ -596,10 +534,7 @@ def alias_re(alias: str, raw: bool) -> re.Pattern:
 
 
 def search_names(facts: dict) -> tuple:
-    """(names searched, names found through another searched name). Searched: every name the card gives the company and
-    its group entities (not the names the card says are NOT the company, and not its cautions). A group name that
-    already contains another searched name as whole words ("Acme Federal LLC" beside "Acme") needs no search of its own:
-    every text that prints it is found by the name inside it."""
+    """(names searched, names found through another searched name)."""
     key = lambda n: tuple(re.findall(r"\w+", n.lower()))   # noqa: E731
     own, seen = [], set()
     for n in facts["aliases"]:
@@ -621,9 +556,7 @@ def search_names(facts: dict) -> tuple:
 
 
 def download(co: str, names: list, work: Path, force: bool) -> str:
-    """The filings to read: EDGAR full-text search for every searched name (tools/download_filings.py: all forms from 2001,
-    N-PORT and Form D left out, files already on disk kept, each filer's own short name for the company searched too).
-    Run once a day per list of names (<work>/downloaded.json), again with --download. Returns a note for the summary."""
+    """The filings to read: EDGAR full-text search for every searched name"""
     import datetime as dt
     import subprocess
     mark, today = work / "downloaded.json", dt.date.today().isoformat()
@@ -644,16 +577,14 @@ def download(co: str, names: list, work: Path, force: bool) -> str:
 
 
 def inside_word(t: str, a: int, b: int) -> bool:
-    """The match t[a:b] is a piece of a longer printed word: formatting tags sit inside the word ("under<b>stand</b>"
-    prints "understand"), so the letter before or after it is hidden behind a tag in the file."""
+    """The match t[a:b] is a piece of a longer printed word: formatting tags sit inside the word"""
     before = html.unescape(PR.INLINE.sub("", t[max(0, a - 400):a]))
     after = html.unescape(PR.INLINE.sub("", t[b:b + 400]))
     return bool(re.search(r"[A-Za-z0-9]$", before) or re.match(r"[A-Za-z0-9]", after))
 
 
 def row_text(doc, pos: int):
-    """(start, text) of the table row that holds pos: its cells joined with ' | '. None when pos is not inside an open
-    row (the last <tr> before it is already closed)."""
+    """(start, text) of the table row that holds pos: its cells joined with ' | '."""
     a = doc.t.rfind("<tr", 0, pos)
     if a < 0 or max(doc.t.find("</tr", a, pos), doc.t.find("</table", a, pos)) >= 0:
         return None
@@ -663,8 +594,7 @@ def row_text(doc, pos: int):
 
 
 def tiny_para(doc, span: tuple, pos: int, end: int):
-    """(place, sentence, paragraph) of a name in a text layer too small to read (a slide's text printed under its
-    picture): its sentence, and the whole sentences within 1,200 characters of the name."""
+    """(place, sentence, paragraph) of a name in a text layer too small to read (a slide's text printed under its picture)"""
     a, b = span
     before, after = PR.clean(doc.t[a:pos]), PR.clean(doc.t[pos:b])
     full, i = before + after, len(before)
@@ -771,8 +701,7 @@ def xml_mentions(t: str, one: re.Pattern, names: list) -> list:
 
 
 def link(url: str, doc, B: list, m: dict) -> tuple:
-    """(link, where it lands): a text-fragment link to the printed name when the browser's first place for it is this
-    mention, else the filing's own link."""
+    """(link, where it lands): a text-fragment link to the printed name when the browser's first place for it is this mention, else the filing's own link."""
     if m["kind"] == "pdf text":
         return f"{url}#page={m['pdf_page']}", "PDF page"
     if doc is None or m["kind"] == "xml value":
@@ -793,9 +722,7 @@ LEFT_OUT_FORMS = {"NPORT-P", "NPORT-P/A", "D", "D/A"}
 
 
 def scan(co: str, facts: dict) -> tuple:
-    """(raw mentions, per-filing counts) of every filing in the company's manifests. The reading of each file is kept in
-    <work>/scan_cache (by file, its size and date, and the aliases), so a second run or a run stopped half-way reads only
-    the files not read yet."""
+    """(raw mentions, per-filing counts) of every filing in the company's manifests."""
     cache = px.OUT / co / "string_match" / "scan_cache"
     cache.mkdir(parents=True, exist_ok=True)
     names = [(a, alias_re(a, False)) for a in facts["search"]]
@@ -934,12 +861,10 @@ def prompt(facts: dict, r: dict) -> str:
 
 
 def judge(facts: dict, rows: list, cache_file: Path, model: str, workers: int, rpm: int, batch: int, effort: str = "high") -> dict:
-    """Each row's verdict. Rows go to the model in batches of `batch` (in filing order), each batch with the whole card in the system
-    message; every answer is cached per row (model + system + row text), so a row is asked again only when it or the card changes.
-    A row a batch answer leaves out, or answers twice, is asked again on its own."""
+    """Each row's verdict."""
     import text_llm as L
     cache = json.loads(cache_file.read_text(encoding="utf-8")) if cache_file.exists() else {}
-    lim, cost, calls, tokens, cached = L.RateLimiter(rpm), 0.0, 0, 0, 0
+    lim, cost, calls, tokens, cached, written = L.RateLimiter(rpm), 0.0, 0, 0, 0, 0
     system = system_text(facts)
     keyed = [(r, prompt(facts, r)) for r in rows]
     keyed = [(r, u, hashlib.sha1(f"{model}|{effort}\n{system}\n{u}".encode()).hexdigest()) for r, u in keyed]
@@ -950,7 +875,7 @@ def judge(facts: dict, rows: list, cache_file: Path, model: str, workers: int, r
         user = "\n\n".join(f"ROW {i}\n{u}" for i, (_, u, _) in enumerate(group, 1))
         # thinking shares max_tokens with the answer: leave room for both
         res = L.call_llm(user, model, max_tokens=(8000 + 800 * len(group)) if extra else 200 + 220 * len(group), timeout=300,
-                         limiter=lim, system=system, schema=SCHEMA, extra=extra,
+                         limiter=lim, system=system, schema=SCHEMA, extra=extra, cache_system=True,
                          label=group[0][0]["url"])
         got = {}
         try:
@@ -964,7 +889,7 @@ def judge(facts: dict, rows: list, cache_file: Path, model: str, workers: int, r
         return group, got, res
 
     def run(groups: list) -> list:
-        nonlocal cost, calls, tokens, cached
+        nonlocal cost, calls, tokens, cached, written
         missed = []
         with concurrent.futures.ThreadPoolExecutor(workers) as ex:
             for group, got, res in ex.map(ask, groups):
@@ -972,10 +897,12 @@ def judge(facts: dict, rows: list, cache_file: Path, model: str, workers: int, r
                 cost += res.cost
                 tokens += res.prompt_tokens
                 cached += getattr(res, "cached_tokens", 0)
+                written += getattr(res, "cache_write_tokens", 0)
                 cache.update(got)
                 missed += [x for x in group if x[2] not in got]
         return missed
-    missed = run([todo[i:i + batch] for i in range(0, len(todo), batch)])
+    groups = [todo[i:i + batch] for i in range(0, len(todo), batch)]
+    missed = run(groups[:1]) + run(groups[1:])                   # the first call alone: it writes the system message (the card) to the provider's prompt cache, the calls after it read it from there
     retried = len(missed)
     missed = run([[x] for x in missed]) if missed else []        # left out or doubled in a batch: asked on its own
     for r, _, k in keyed:
@@ -985,14 +912,12 @@ def judge(facts: dict, rows: list, cache_file: Path, model: str, workers: int, r
             r["verdict"], r["reason"] = "unsure", "The model gave no usable answer: not checked."
     cache_file.write_text(json.dumps(cache, indent=1, ensure_ascii=False), encoding="utf-8")
     return {"model": model, "reasoning_effort": effort, "rows_per_call": batch, "calls_now": calls, "rows_asked_now": len(todo), "rows_from_cache": len(rows) - len(todo),
-            "rows_asked_again_alone": retried, "rows_without_answer": len(missed), "prompt_tokens": tokens, "prompt_tokens_read_from_cache": cached, "cost_usd": round(cost, 4),
+            "rows_asked_again_alone": retried, "rows_without_answer": len(missed), "prompt_tokens": tokens, "prompt_tokens_read_from_cache": cached, "prompt_tokens_written_to_cache": written, "cost_usd": round(cost, 4),
             "card_context_chars": len(card_context(facts))}
 
 
 def workbook(path: Path, rows: list, tables: list, card: Path) -> None:
-    """One workbook. Sheet "Evidence": the rows the model answered yes. Sheet "LLM unsure or no": the other rows, with the
-    model's reason. Then one sheet per table of `tables` (title, columns, rows of dicts): the Form D and N-PORT rows from
-    the team database, as filed. Then the company card itself: each of its sheets copied as it is ("Card - <sheet>")."""
+    """One workbook."""
     import datetime as dt
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill

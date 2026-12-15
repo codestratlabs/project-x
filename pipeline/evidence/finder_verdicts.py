@@ -1,16 +1,4 @@
-"""Company-finder verdicts per filing, for the steps that find the company by its name pattern alone (evidence tables).
-
-A filing is a look-alike when company_finder.py dropped every mention of the name in it (its --llm-disambiguate check, or the
-name-tail rule when switched on, said the name belongs to another organisation, e.g. "Horizon3 Investment Management LLP" for
-Horizon3 AI) and kept none. A drop only for lack of context (a bare name in a list) does not count as another organisation.
-A filing where the finder found the name nowhere as a whole name (no mention kept or dropped) is set aside too (unmatched),
-when finder output exists. The reason shown is then made precise from the rows' own text (precise): a word split in the text
-("summ arize"), or another company's trademark ("Arize®"); which filings are set aside does not change.
-
-Reads the finder's output for each dump folder from the finder output folders (paths.finder_run_dirs: <PX_FINDER_ROOT>/out/<folder>*/
-or <PX_FINDER_ROOT>/<run>/out/<folder>_*/), in either naming: <folder>.csv + <folder>_dropped.csv (--out <folder>.csv), or
-<folder>_mentions.csv + <folder>_mentions_dropped.csv (--out <folder>_mentions.csv, the README's command).
-"""
+"""Company-finder verdicts per filing, for the steps that find the company by its name pattern alone (evidence tables)."""
 from __future__ import annotations
 
 import collections
@@ -24,8 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # pipeline/: path
 import paths as px  # noqa: E402
 
 ACC = re.compile(r"(\d{10}-\d{2}-\d{6}|SECWEB-[A-Za-z0-9-]+)")   # SECWEB-: SEC documents without an EDGAR accession (tools/download_sec_comments.py)
-# a drop whose reason is that the excerpt gives no context ("the excerpt only contains the word 'Kalshi' with no context",
-# a name in a list of brokers) says nothing about another organisation: it is no evidence of a look-alike
+# a drop whose reason is that the excerpt gives no context
 UNSURE = re.compile(r"no (?:additional |further |other )?context|without (?:any |further |additional |more )?context|not possible to (?:determine|tell)"
                     r"|\bunclear\b|not clear|cannot (?:be )?(?:determined|confirmed)|as an example", re.I)
 csv.field_size_limit(10**8)
@@ -60,8 +47,7 @@ def verdicts(folders: list) -> dict:
 
 
 def lookalikes(folders: list) -> dict:
-    """accession -> short reason, for filings whose every finder mention was dropped. Prints how many filings had a verdict, so an empty
-    result is visible (no finder output found) rather than silent."""
+    """accession -> short reason, for filings whose every finder mention was dropped."""
     v = verdicts(folders)
     look = {acc: "look-alike name: company-finder judged every mention in this filing to be another company{}".format(   # no count: it counts
                 f" (e.g. {e['names'].most_common(1)[0][0]})" if e["names"] else "")                                  # passages, the sheet lists sentences
@@ -75,10 +61,7 @@ NO_MENTION = "no mention: company-finder found the company's name nowhere in thi
 
 
 def unmatched(folders: list, accessions) -> dict:
-    """accession -> reason, for filings in which company-finder kept no mention of the company, so they name it nowhere as a whole
-    name: the evidence scan's name pattern matched only letters there (a word split in the text, "summ arize", "s umm arize d"; or a
-    trademark read as "Arizetm"; precise says which from the rows). Empty when no finder output is found (then nothing is set aside,
-    as for lookalikes)."""
+    """accession -> reason, for filings in which company-finder kept no mention of the company, so they name it nowhere as a whole name"""
     v = verdicts(folders)
     if not v:
         return {}
@@ -87,8 +70,7 @@ def unmatched(folders: list, accessions) -> dict:
     return out
 
 
-# The finder's verdict says only that the name is not the company in a filing; the rows' own text can say why. The workbook shows
-# one reason per filing, so a reason below replaces the finder's only when every row listed for the filing shows it.
+# The finder's verdict says only that the name is not the company in a filing; the rows' own text can say why.
 SPLIT = 'split word: the name pattern matched only letters inside "{}", an ordinary word split in the filing\'s text, not a name'
 BRAND = "trademark: the filing prints the name with a trademark mark (\"{}\"): another company's brand or trademark"
 # a trademark mark written after the name: "Arize®", "Arize™", "Arize(tm)", "Arize (TM)", "Arizetm" (a superscript ™ read as "tm")
@@ -99,8 +81,7 @@ COMMON = set("a an the of to in on at by for from with into via per as and or no
 
 
 def row_reason(key: str, text: str) -> tuple:
-    """What one row's text shows of the name (key: the company's name pattern): ("brand", "Arize®") when it prints the name with a
-    trademark mark, ("split", "summ arize") when the pattern finds only letters inside ordinary words, else ("", "")."""
+    """What one row's text shows of the name (key: the company's name pattern)"""
     whole, seen = {m.span() for m in re.finditer(key, text, re.I)}, []
     for m in re.finditer(key.replace(r"\b", ""), text, re.I):      # without its word boundaries: also letters inside a word ("summarize")
         a, b = m.span()
@@ -108,9 +89,7 @@ def row_reason(key: str, text: str) -> tuple:
         if tm:
             seen.append(("brand", text[a:tm.end()]))
             continue
-        # a name is written with a capital: its letters in lower case, with lower-case letters joined to them, are a piece of an
-        # ordinary word. Joined on the page where the pattern needs a word boundary (the filing's code splits "summ|arize|d", the page
-        # shows "summarized"), or one space after a piece of the word (a PDF text layer that splits "summ arize")
+        # a name is written with a capital: its letters in lower case, with lower-case letters joined to them, are a piece of an ordinary word.
         glued = (a, b) not in whole
         pre = re.search(r"[^\W\d_]+$" if glued else r"(?<![^\W\d_])([a-z]+) $", text[:a])
         if pre and not glued and (pre[1] in COMMON or re.match(r"\.[a-z]", text[b:])):
@@ -126,9 +105,7 @@ def row_reason(key: str, text: str) -> tuple:
 
 
 def precise(look: dict, texts: dict, key: str) -> dict:
-    """look (accession -> reason) with a filing's reason replaced by what the text of every row listed for it shows (texts: accession
-    -> the text of each row): a word split in the text -> SPLIT, the name with a trademark mark -> BRAND. A filing whose rows differ
-    (a trademark in one sentence, the bare name in a table cell) keeps its reason; the set of filings is unchanged."""
+    """look (accession -> reason) with a filing's reason replaced by what the text of every row listed for it shows (texts: accession -> the text of each row)"""
     out, n = dict(look), collections.Counter()
     for acc in look:
         got = [row_reason(key, t) for t in texts.get(acc, [])]

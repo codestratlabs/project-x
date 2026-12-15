@@ -1,18 +1,6 @@
 # syntax=docker/dockerfile:1
 
 # Pipeline image for the company evidence pipeline on AWS (deploy/ARCHITECTURE.html, deploy/INTERFACES.md).
-# Every Airflow task runs this image with its own arguments; the entrypoint is `python -m px_runner`, so a task
-# passes only `<task> --company <co> --run-id <run_id>`.
-#
-# Build from the repository root with BuildKit (Docker's default builder), which reads Dockerfile.dockerignore
-# next to this file:
-#   docker build -f deploy/image/Dockerfile -t px-pipeline:dev .
-# Add --platform linux/amd64 when the build machine is arm64 (Apple silicon) and the image runs on x86_64 hosts.
-#
-# /opt/project-x holds pipeline/, tools/, company-finder/ (code and requirements.txt) and deploy/runner/, nothing
-# else. Secrets never enter the image: tasks read them from Secrets Manager at run time. company-finder/.env is kept
-# out three ways: the dockerignore lets in only the paths the image uses, the COPY lines name each path, and the
-# build fails if a .env file reaches /opt/project-x.
 
 ARG PYTHON_IMAGE=python:3.12-slim
 
@@ -26,15 +14,12 @@ COPY deploy/runner/ /
 # ---- the image
 FROM ${PYTHON_IMAGE}
 
-# Non-root user px (uid and gid 10001). It can write /tmp/px (PX_LOCAL_ROOT), its home (company-finder keeps its
-# matcher cache in ~/.cache) and pipeline/config/ (the runner writes <co>.json there); the code stays root-owned.
+# Non-root user px (uid and gid 10001).
 RUN groupadd --gid 10001 px \
  && useradd --uid 10001 --gid 10001 --create-home --shell /usr/sbin/nologin px \
  && install -d -o px -g px /tmp/px
 
-# The pipeline's dependencies (company-finder/requirements.txt) at the versions in constraints.txt. Each has a binary
-# wheel for linux/amd64 and linux/arm64, so no compiler or other system package is installed; --only-binary makes a
-# package without a wheel fail the build here instead of being compiled.
+# The pipeline's dependencies (company-finder/requirements.txt) at the versions in constraints.txt.
 RUN --mount=type=bind,source=company-finder/requirements.txt,target=/tmp/requirements.txt \
     --mount=type=bind,source=deploy/image/constraints.txt,target=/tmp/constraints.txt \
     --mount=type=cache,target=/root/.cache/pip \
@@ -53,6 +38,7 @@ RUN --mount=type=bind,source=deploy/image/constraints.txt,target=/tmp/constraint
 # The pipeline code, unchanged, path by path.
 COPY pipeline/ pipeline/
 COPY tools/ tools/
+COPY registry/ registry/
 COPY company-finder/company_finder.py company-finder/requirements.txt company-finder/
 COPY company-finder/company_finder/ company-finder/company_finder/
 RUN chown -R px:px pipeline/config \

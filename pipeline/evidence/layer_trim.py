@@ -1,39 +1,5 @@
 #!/usr/bin/env python3
-"""Opt-in language-model step for "hidden text" mentions (the 1pt text layer under a slide or scanned-page picture).
-
-Why: in a text layer the separate items of a picture (slide boxes, one person's bio next to another's, chart labels,
-page numbers, running headers) run together with no tags or full stops, so the rule can only show a fixed window of
-words around the name (prose_reader: 200 characters before, 250 after). That window cuts the paragraph and often holds
-a neighbour's text.
-
-What the model does: first it checks, with the company profile (input/<co>_input.csv, the same profile the mention
-finder's look-alike check uses), that the marked occurrence is that company; a "no" (or confidence under 50) holds the
-row back with the rule text. Then it only POINTS. It is shown the whole text-layer element that holds the name (at most SHOW_SIDE characters each side) (the name marked) and
-returns, as exact copied words: where the statement that holds the name starts and ends, where its whole paragraph starts
-and ends, and the junk pieces inside that paragraph (page numbers, headers, code fragments ...). It writes no text.
-
-What the code checks before anything is used (otherwise the rule text stays and the row says why):
-  1. every pointer is found exactly: statement start before the name, statement end after it, paragraph start before
-     the statement, paragraph end after it;
-  2. the statement does not run over more than one bullet (•);
-  3. every junk piece that is inside the paragraph occurs there exactly once (a piece not inside it changes nothing and
-     is ignored), starts and ends at a word edge, does not touch the name,
-     does not contain the company name, and is at most JUNK_MAX characters;
-  4. the paragraph does not run into the next defined term ("“X” means ...") after the statement;
-  5. the kept statement and paragraph are the filing's own text with only those junk pieces taken out.
-When the first answer fails a check (other than "no statement"), the model is asked once more and told why. If that also
-fails only on the paragraph, the statement alone is used (the paragraph is then the statement, and the row says so).
-No length limit is put on the statement or the paragraph.
-
-Answers are cached (evidence/layer_trim_cache.json, keyed by model, prompt, schema, filing, position and the exact text sent), so a rerun
-gives the same workbook without calling the model again.
-
-    python pipeline/evidence/layer_trim.py <company>            -> out/<co>/evidence/layer_trim.csv
-    python pipeline/evidence/layer_trim.py --test <file.htm> <name_regex>   (no pipeline files read or written)
-
-The findings workbook uses layer_trim.csv only when PX_LAYER_LLM=1 is set (findings_excel.py); without it the workbook
-is exactly the rule-only one.
-"""
+"""Opt-in language-model step for "hidden text" mentions (the 1pt text layer under a slide or scanned-page picture)."""
 from __future__ import annotations
 
 import collections
@@ -51,8 +17,7 @@ sys.path.insert(0, str(HERE.parent))
 import prose_reader as P  # noqa: E402
 
 MODEL = os.environ.get("PX_LAYER_MODEL", "openai/gpt-4.1")
-SHOW_SIDE = 20000                    # text shown to the model on each side of the name (cost cap for a whole-filing layer;
-                                     # no paragraph is that long, and the paragraph itself has no length limit)
+SHOW_SIDE = 20000                    # text shown to the model on each side of the name (cost cap for a whole-filing layer; no paragraph is that long, and the paragraph itself has no length limit)
 JUNK_MAX = 300                       # longest junk piece accepted (a page header / code fragment, never a paragraph)
 OPEN, CLOSE = "", ""     # private-use marks around the name while cleaning; shown to the model as [[ ]]
 
@@ -133,8 +98,7 @@ PROFILE_FIELDS = [("canonical_name", "Name"), ("aliases", "Other names"), ("desc
 
 
 def profile(co: str) -> str:
-    """The company profile sent with every call: input/<co>_input.csv (the file the mention finder's look-alike check
-    uses, built from the company card). PX_LAYER_PROFILE_FILE (a JSON file with the same fields) replaces it for tests."""
+    """The company profile sent with every call: input/<co>_input.csv (the file the mention finder's look-alike check uses, built from the company card)."""
     if os.environ.get("PX_LAYER_PROFILE_FILE"):
         row = json.load(open(os.environ["PX_LAYER_PROFILE_FILE"], encoding="utf-8"))
     else:
@@ -152,9 +116,7 @@ NEIGHBOUR_GAP = 20000                # a text-layer element this close (raw char
 
 
 def window(doc: "P.Doc", pos: int, end: int):
-    """(text, a, b): the cleaned text-layer element that holds the name, joined with the previous and the next page's
-    layer element (so a paragraph that starts or ends on the next page is whole), with the name at text[a:b]; None if pos
-    is not in a text layer. Cleaned the same way as the rule text (prose_reader.clean), so kept text reads exactly like it."""
+    """(text, a, b): the cleaned text-layer element that holds the name, joined with the previous and the next page's layer element"""
     small = doc.tiny_text(pos)
     if not small:
         return None
@@ -173,8 +135,7 @@ def window(doc: "P.Doc", pos: int, end: int):
 
 
 def others(doc: "P.Doc", key: re.Pattern, limit: int = 12) -> list:
-    """(start, end, words) of the other visible mentions of the name in the filing: the rule's sentence (or words) around
-    each, for identity only. Hidden mentions are left out."""
+    """(start, end, words) of the other visible mentions of the name in the filing: the rule's sentence (or words) around each, for identity only."""
     out, seen = [], set()
     for m in key.finditer(doc.t):
         x = doc.mention(m.start(), m.end())
@@ -241,9 +202,7 @@ DEFTERM = re.compile(r"[“\"][A-Z][^”\"]{0,80}[”\"]\s+(?:means|has the mean
 
 
 def apply(ans: dict, text: str, a: int, b: int, name_re: re.Pattern, statement_only: bool = False):
-    """dict(statement, paragraph, removed, statement_raw, paragraph_raw, status). statement/paragraph are "" when a check
-    failed; status then says which (the rule text is kept). statement_only: the paragraph pointers are not used and the
-    paragraph is the statement."""
+    """dict(statement, paragraph, removed, statement_raw, paragraph_raw, status). statement/paragraph are "" when a check failed; status then says which (the rule text is kept)"""
     out = dict(statement="", paragraph="", removed=[], statement_raw="", paragraph_raw="", status="ok")
 
     def fail(why):
@@ -327,8 +286,7 @@ def decide(answers: list, text: str, a: int, b: int, name_re: re.Pattern) -> dic
 
 
 def answers_for(prof: str, text: str, a: int, b: int, name_re: re.Pattern, ctx: str = "(none)") -> list:
-    """Ask once; ask a second time (told why) when the first answer fails a copy check. Not again for 'not the company'
-    or 'no statement': those are judgements, not copy errors."""
+    """Ask once; ask a second time (told why) when the first answer fails a copy check."""
     first = ask(prof, text, a, b, ctx=ctx)
     r = apply(first, text, a, b, name_re)
     if r["status"] == "ok" or not first.get("has_statement") or "held back" in r["status"]:

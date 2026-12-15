@@ -1,9 +1,4 @@
-"""The run record runs/<co>/<run_id>.json (deploy/INTERFACES.md).
-
-The intake DAG creates it (status queued, input_etag, created_at). The first task sets running and started_at, and
-creates the record when it is missing. Every task writes only its own entry under "tasks" (tasks of one run never
-overlap, so read-update-write is safe). finalize sets the overall status and ended_at. Times are UTC ISO 8601 with Z.
-"""
+"""The run record runs/<co>/<run_id>.json (deploy/INTERFACES.md)."""
 from __future__ import annotations
 
 import json
@@ -70,8 +65,7 @@ def finish_task(bucket, co: str, run_id: str, task: str, status: str, started_at
 
 
 def finalize(bucket, co: str, run_id: str) -> tuple[dict, list[str]]:
-    """Overall status: succeeded when tasks 1-7 all succeeded or were skipped, else failed. Returns the record and the
-    tasks that did not succeed (failed, still running, or never ran)."""
+    """Overall status: succeeded when tasks 1-7 all succeeded or were skipped, else failed."""
     rec = load(bucket, co, run_id) or blank(co, run_id)
     bad = [t for t in PIPELINE if (rec["tasks"].get(t) or {}).get("status") not in DONE]
     rec.update(status="failed" if bad else "succeeded", ended_at=now())

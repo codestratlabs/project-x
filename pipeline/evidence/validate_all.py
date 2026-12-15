@@ -1,18 +1,5 @@
 #!/usr/bin/env python3
-"""Validation of every accepted holding, not a sample. Each filing is opened once and every row from it is checked
-against the printed text with its own simple reader (not the parser that produced the row):
-
-    printed   every number taken from the row is printed in that row of the filing (or in the iXBRL tags of that row)
-    unit      thousands/millions are printed near the table when the row was scaled, and not printed when it was not
-    date      the as-of date is printed above the table, on the cover, in the tag, or in the N-PORT row that confirms it
-    sums      loans: par, cost and fair value within 35% of each other; a fair value above 120% of par is not a loan
-              value; equity: no value without either shares or cost or a confirming N-PORT row is checked further
-
-A row that fails any check is written to validation_fail.csv with the reasons. evidence_holdings.py then moves it to
-review. Results for every row are in validation.csv.
-
-    python validate_all.py <company>
-"""
+"""Validation of every accepted holding, not a sample."""
 from __future__ import annotations
 
 import collections

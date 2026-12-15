@@ -1,30 +1,5 @@
 #!/usr/bin/env python3
-"""Step 0: download every filing that EDGAR full-text search finds for the company's name and aliases (all forms, 2001 on).
-
-    export SEC_USER_AGENT="your-org contact@your-domain"
-    python tools/download_filings.py databricks                     # terms: config "name" + company.aliases
-    python tools/download_filings.py databricks --term "Databricks Inc" --skip-forms NPORT-P,NPORT-P/A --dumps DIR
-
-Terms come from pipeline/config/<co>.json ("name" and company.aliases), plus any --term. Search ignores punctuation and case,
-so "Heal, Inc." and "Heal Inc" are one query. N-PORT's XML is skipped by default (nport.py reads it as structured data);
-its HTML documents, such as the schedule of investments filed with it, are downloaded and read like any filing.
-Writes
-    <dumps>/<co>/<form>/<accession>_<file>        one file per hit (the hit is a document: exhibits come as their own hit)
-    <dumps>/<co>_manifest.csv                      file,form,file_date,accession,filer,sec_url,index_url,status
-    <dumps>/<co>_fts_hits.csv                      every hit with the term(s) that found it, skipped forms included
-Resumable: files already on disk are kept, failed ones are retried on the next run. At most 5 requests/s.
-With --only-terms the new rows are merged into the existing manifest and hit list (keyed by file), so a run for one
-extra phrase does not drop the filings found before.
-
-Filer short names (second pass, on by default; --no-short-names turns it off). A filer often defines its own short name
-for the company once ("Arize AI, Inc. (“Arize”)") and then writes only that ("the Arize acquisition"), so a search
-for the full name misses those filings. After the downloads, each filing found is read for such a definition: one of the
-search terms, maybe followed by Inc./LLC/Corp., then a quoted name in parentheses whose words all come from that term
-("Arize" from "Arize AI"; "the Company", "the Borrower" are not). The short name is then searched only in that filer's
-own filings (full-text search by CIK), so it brings in the filer's other filings about the company and no look-alikes.
-    <dumps>/<co>_short_names.csv                   cik,filer,short_name,full_name,defined_in   (the definitions found)
-Hits of the second pass carry the term "<short name> [short name of <full name> defined by CIK <cik>]".
-"""
+"""Step 0: download every filing that EDGAR full-text search finds for the company's name and aliases (all forms, 2001 on)."""
 import html
 import argparse
 import csv
@@ -43,7 +18,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # repo root: regi
 import registry  # noqa: E402
 
 # Every SEC address and setting comes from registry/sources.json (source "sec", dataset "filings"); main() reads it.
-# These module values are only the fallbacks the tests see when they import this file without running it.
 EFTS = "https://efts.sec.gov/LATEST/search-index"
 CAP = 10000                                          # EFTS returns at most 10,000 hits per query; longer ranges are split
 FILE_URL = "https://www.sec.gov/Archives/edgar/data/{cik}/{accession_nodash}/{file}"
@@ -51,8 +25,7 @@ INDEX_URL = "https://www.sec.gov/Archives/edgar/data/{cik}/{accession_nodash}/{a
 
 
 def search(term: str, s: dt.date, e: dt.date, hits: dict, cik: str = "", label: str = "") -> int:
-    """All hits of one phrase in [s, e] (only the filings of cik when given); a range over the cap is halved until each part
-    fits. label: the term as recorded on the hit (default: the phrase)."""
+    """All hits of one phrase in [s, e] (only the filings of cik when given); a range over the cap is halved until each part fits. label: the term as recorded on the hit"""
     q = {"q": f'"{term}"', "dateRange": "custom", "startdt": s.isoformat(), "enddt": e.isoformat(), **({"ciks": cik} if cik else {})}
     first = sec.get(f"{EFTS}?{urllib.parse.urlencode(q)}").json()["hits"]
     total = first["total"]["value"]
@@ -83,8 +56,7 @@ WORDS = lambda t: re.findall(r"[a-z0-9]+", t.lower())    # noqa: E731
 
 
 def short_names(text: str, terms: list) -> set:
-    """(short name, full name) pairs a document defines: a term (maybe + Inc./LLC/...) and a quoted name in parentheses
-    whose words all come from the term and are fewer: "Arize AI, Inc. ("Arize")" -> ("Arize", "Arize AI")."""
+    """(short name, full name) pairs a document defines: a term (maybe + Inc./LLC/...) and a quoted name in parentheses whose words all come from the term and are fewer"""
     text = html.unescape(re.sub(r"<[^>]+>", " ", text))
     text = re.sub(r"\s+", " ", text)
     out = set()
@@ -104,8 +76,7 @@ OWN_FORM_D = {"D", "D/A"}
 
 
 def own_form_d(form: str, filer_cik, company_cik) -> bool:
-    """The company's own Form D notice (filed under its own CIK). Not downloaded: its data comes from the Form D
-    database (sources/formd_db.py, records.py) into the Form D sheets, so it is not read again as a filing."""
+    """The company's own Form D notice (filed under its own CIK)."""
     try:
         return bool(company_cik) and form.strip().upper() in OWN_FORM_D and int(filer_cik) == int(company_cik)
     except (TypeError, ValueError):
@@ -113,8 +84,7 @@ def own_form_d(form: str, filer_cik, company_cik) -> bool:
 
 
 def write_csv(p: Path, head: list, rows: list, key, merge: bool, order, drop=None) -> int:
-    """Atomic write; with merge, rows already in the file stay unless a new row has the same key (then sorted by date,
-    accession, file, as a full run writes them), or drop(row) is true. Returns rows written."""
+    """Atomic write; with merge, rows already in the file stay unless a new row has the same key"""
     if merge and p.exists():
         new = {key(r) for r in rows}
         old = [r for r in csv.reader(open(p, encoding="utf-8")) if r][1:]
@@ -190,8 +160,7 @@ def main() -> None:
         url, index = FILE_URL.format(**parts), INDEX_URL.format(**parts)
         rel = f"{x['form'].replace('/', '-')}/{acc}_{x['file']}"
         path, status, now = dest / rel, "ok", False
-        # unique key = accession + file name (registry unique_key, refresh "never"): a filed document never changes, so a
-        # file already on disk and not empty is not fetched again
+        # unique key = accession + file name (registry unique_key, refresh "never"): a filed document never changes, so a file already on disk and not empty is not fetched again
         if not (path.exists() and path.stat().st_size > 0) and not a.list_only:
             r = sec.get(url)
             if r is not None and r.status_code == 200 and r.content:

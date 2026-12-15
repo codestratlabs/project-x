@@ -1,7 +1,4 @@
-"""Text and model calls for the indirect step: the filing's paragraphs (HTML through the company-finder extractor, PDFs
-through pymupdf) and an OpenRouter chat call with retries, rate limit and cost. OPENROUTER_API_KEY comes from the
-environment or company-finder/.env.
-"""
+"""Text and model calls for the indirect step: the filing's paragraphs"""
 from __future__ import annotations
 
 import json
@@ -68,17 +65,12 @@ _PRE = re.compile(r"(<pre\b.*?</pre>)", re.I | re.S)
 
 
 def _source_newlines_to_spaces(raw: str) -> str:
-    """A line break in the HTML source is only a space on the page (the browser wraps the text); only <br>, a block tag or
-    a page break starts a new line. Many filings break their source every ~130 characters inside one <p>, and reading
-    those breaks as paragraph ends cut one paragraph into many, so a company named at its start looked far from the
-    'it' / 'the company' at its end. <pre> blocks keep their line breaks (fixed-width schedules)."""
+    """A line break in the HTML source is only a space on the page (the browser wraps the text); only <br>, a block tag or a page break starts a new line."""
     return "".join(p if p[:4].lower() == "<pre" else re.sub(r"[\r\n]+", " ", p) for p in _PRE.split(raw))
 
 
 def _load_html_paragraphs(path: str) -> list[Para]:
-    """HTML / EDGAR filing, read with the pipeline's own HTML extractor (the text the earlier run matched on; pymupdf drops
-    text from many EDGAR files). Pages are the filing's own page breaks (page-break-after/before: always), which is also
-    how the earlier run numbered pages. A filing without page breaks gets virtual pages of about PAGE_CHARS characters."""
+    """HTML / EDGAR filing, read with the pipeline's own HTML extractor (the text the earlier run matched on; pymupdf drops text from many EDGAR files)."""
     from html_reader import extract as E
     raw = Path(path).read_bytes().decode("utf-8", "ignore")
     raw = _source_newlines_to_spaces(raw)
@@ -117,10 +109,7 @@ _TERMINAL = re.compile(r"[.!?:;][\"”’')\]]*\s*$")
 
 
 def _lines(unit_text: str) -> list[str]:
-    """Re-flow the lines of an extracted block into paragraphs. Some filings have a hard line break at the end of every
-    visual line ("assess their" / "operational resilience" / "in line" ...); a line is joined to the next one until a
-    sentence ends. A line is kept alone when it ends with sentence punctuation or is already full width (a real
-    paragraph); a blank line always ends a paragraph."""
+    """Re-flow the lines of an extracted block into paragraphs."""
     out: list[str] = []
     buf: list[str] = []
     for line in unit_text.split("\n"):
@@ -170,9 +159,7 @@ GENERIC = {"value", "dollarAmount", "isEstimate", "item", "amount"}   # say noth
 
 
 def form_d_lines(root) -> list[str]:
-    """A Form D (EDGAR primary_doc.xml) as one labelled line per value, every value exactly as filed, nothing left out
-    and nothing added (no model, no rounding). The label is the field's name in words and the XML element in brackets,
-    e.g. 'Total amount sold: 19624651 (totalAmountSold)'. A related person or a signature is one line."""
+    """A Form D (EDGAR primary_doc.xml) as one labelled line per value, every value exactly as filed, nothing left out and nothing added (no model, no rounding)."""
     out = []
 
     def kids(el):
@@ -218,8 +205,7 @@ def form_d_lines(root) -> list[str]:
 
 
 def _load_form_d_paragraphs(path: str) -> list[Para] | None:
-    """A Form D primary_doc.xml as labelled lines (one paragraph each, page 1); None when the file is not a Form D or does
-    not parse, so it is read as before."""
+    """A Form D primary_doc.xml as labelled lines (one paragraph each, page 1); None when the file is not a Form D or does not parse, so it is read as before."""
     import xml.etree.ElementTree as ET
     from html_reader import sec
     data = Path(path).read_bytes()
@@ -235,8 +221,7 @@ def _load_form_d_paragraphs(path: str) -> list[Para] | None:
 
 
 def load_paragraphs(pdf: str) -> list[Para]:
-    """Text blocks of every page, whitespace-normalised; tiny blocks (page numbers, bullets) dropped. A Form D XML is read
-    field by field, each value with its label."""
+    """Text blocks of every page, whitespace-normalised; tiny blocks (page numbers, bullets) dropped."""
     if Path(str(pdf)).suffix.lower() == ".xml":
         paras = _load_form_d_paragraphs(str(pdf))
         if paras is not None:
@@ -292,14 +277,17 @@ class CallResult:
     started_at: str = ""
     label: str = ""
     cached_tokens: int = 0        # prompt tokens the provider read from its cache (usage.prompt_tokens_details.cached_tokens)
+    cache_write_tokens: int = 0   # prompt tokens the provider wrote to its cache on this call (cache_write_tokens)
 
 
 def call_llm(user_text: str, model: str, *, max_tokens: int, timeout: int, retries: int = 3,
              limiter: RateLimiter | None = None, label: str = "",
-             system: str, schema: dict, extra: dict | None = None) -> CallResult:
+             system: str, schema: dict, extra: dict | None = None, cache_system: bool = False) -> CallResult:
+    # cache_system: the system message is marked as a cache point, so calls that repeat it
+    sys_content = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}] if cache_system else system
     payload = {
         "model": model,
-        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user_text}],
+        "messages": [{"role": "system", "content": sys_content}, {"role": "user", "content": user_text}],
         "temperature": 0,
         "max_tokens": max_tokens,
         "response_format": {"type": "json_schema", "json_schema": schema},
@@ -345,7 +333,8 @@ def call_llm(user_text: str, model: str, *, max_tokens: int, timeout: int, retri
                               u.get("prompt_tokens", 0), u.get("completion_tokens", 0),
                               float(u.get("cost") or 0), time.monotonic() - t0, attempt, "",
                               n429, n5xx, nother, slept, started, label,
-                              int((u.get("prompt_tokens_details") or {}).get("cached_tokens") or 0))
+                              int((u.get("prompt_tokens_details") or {}).get("cached_tokens") or 0),
+                              int((u.get("prompt_tokens_details") or {}).get("cache_write_tokens") or 0))
         except (requests.RequestException, ValueError, KeyError) as exc:
             nother += 1
             err = f"{type(exc).__name__}: {exc}"[:200]

@@ -53,8 +53,7 @@ def test_redact_known_values_and_key_like_text():
 @pytest.mark.parametrize("line", ["a" * 25_000, "token" * 600, "api_key-" * 400, "9f8e7d6c5b4a3928" * 1_600 + "_",
                                   "x@" + "b" * 25_000, "a." * 25_000])
 def test_redact_takes_linear_time_on_long_runs(line):
-    """One printed line with a long run of word characters (a blob in an exception message) must not stall the task.
-    Each line takes milliseconds; the earlier KEY=value and e-mail patterns backtracked and took 4 to 17 s on these."""
+    """One printed line with a long run of word characters (a blob in an exception message) must not stall the task."""
     t0 = time.perf_counter()
     secrets.redact(line, [FAKE_KEY])
     assert time.perf_counter() - t0 < 1.0

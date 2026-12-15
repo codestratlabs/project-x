@@ -1,18 +1,4 @@
-"""Tree reader of HTML tables (lxml): the table, its rows and its cells as a browser builds them, not as regular
-expressions over the raw text find them.
-
-What the tree gets right that a regular expression over raw HTML does not:
-  - a cell or row whose closing tag is left out (<td>a<td>b): the parser closes it where the next one starts
-  - a table inside a cell of another table: the rows of the inner table are not rows of the outer one
-  - rowspan: a cell spanning two rows takes its columns in both rows, so the next row's cells keep their columns
-  - hidden parts (display:none, the iXBRL header): not printed, not read
-  - a name inside a tag attribute or an HTML comment (an href to databricks.com): not printed text, not a mention
-Only the structure comes from here. Reading the numbers (which column is cost, value, shares; units; signs) stays in
-evidence_tables.from_table, which takes the rows this module gives.
-
-Cell text follows what a browser shows: an inline tag (<span>, <b>, <ix:nonFraction>) joins its text to its neighbours
-with no space; a block tag (<p>, <div>, <br>, <td>) separates. Entities are decoded, non-breaking spaces are spaces,
-zero-width characters and soft hyphens are dropped."""
+"""Tree reader of HTML tables (lxml): the table, its rows and its cells as a browser builds them, not as regular expressions over the raw text find them."""
 from __future__ import annotations
 
 import re
@@ -155,8 +141,7 @@ class TableTree:
         return res
 
     def rows_at(self, pos: int):
-        """(table start, rows, index of the row holding the mention) or a reason string when the mention is not in a printed
-        table row: 'markup' (inside a tag or comment), 'hidden', 'no table', 'unparsed'. Hidden rows are None in rows."""
+        """(table start, rows, index of the row holding the mention) or a reason string when the mention is not in a printed table row: 'markup'"""
         tz = self.table_of(pos)
         if tz is None:
             return "no table"

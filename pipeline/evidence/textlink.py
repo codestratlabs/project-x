@@ -1,13 +1,4 @@
-"""Text-fragment links (#:~:text=[prefix-,]text[,-suffix]) that are checked against the page before they are used.
-
-How a browser finds the text (WICG scroll-to-text; checked in headless Firefox on test pages, 27 Nov):
-  - the text is found inside ONE block (paragraph, table cell, positioned <div>, line), at word boundaries;
-    an invisible zero-width non-joiner (U+200C) printed right after a number counts as part of the word, so "168,950"
-    does not match "168,950‌" and the link must carry the U+200C too;
-  - a prefix ends just before the text, in the same block or at the end of an earlier block (only whitespace between);
-  - a suffix starts just after the text, in the same block or at the start of a later block;
-  - the browser scrolls to the FIRST place in the page that fits all parts.
-choose() picks the shortest directive whose first place is the row's own number; check() says where a directive lands."""
+"""Text-fragment links (#:~:text=[prefix-,]text[,-suffix]) that are checked against the page before they are used."""
 import html
 import re
 import urllib.parse
@@ -65,9 +56,7 @@ def first_place(B: list, text: str, prefix: str = "", suffix: str = ""):
 
 
 def target(B: list, pos: int, number: str, name_re, look: int = 40):
-    """(block index, start, the number as printed) of the row's number: the first block from the row's place in the
-    html (pos) on that prints the number as a word (a U+200C after it is kept) with the company name printed in one of
-    the `look` blocks up to it."""
+    """(block index, start, the number as printed) of the row's number: the first block from the row's place in the html (pos) on that prints the number as a word"""
     num = re.compile(r"(?<!" + W + ")" + re.escape(number) + "‌?" + r"(?![\w​])")
     i0 = next((i for i, (o, _) in enumerate(B) if o >= pos), None)
     if i0 is None:
@@ -81,8 +70,7 @@ def target(B: list, pos: int, number: str, name_re, look: int = 40):
 
 
 def target_text(B: list, pos: int, text: str, look: int = 4000):
-    """(block index, start, text) of the first block from the row's place in the html (pos) on that prints `text` as
-    whole words (a row with no amount: its printed name)."""
+    """(block index, start, text) of the first block from the row's place in the html (pos) on that prints `text` as whole words (a row with no amount: its printed name)."""
     text = _ws(text)
     if not text:
         return None
@@ -106,8 +94,7 @@ def _first_words(s: str, n: int) -> str:
 
 
 def choose(B: list, tgt) -> tuple:
-    """(prefix, text, suffix, verdict) for the row's number at tgt. verdict 'lands on the row' when the browser's first
-    place is the row's number, else 'first place is elsewhere: use Ctrl+F' (the most specific directive is returned)."""
+    """(prefix, text, suffix, verdict) for the row's number at tgt. verdict 'lands on the row' when the browser's first place is the row's number, else 'first place is elsewhere"""
     i, st, text = tgt
     s = B[i][1]
     before = s[:st].rstrip() or (B[i - 1][1] if i else "")
@@ -123,8 +110,7 @@ def choose(B: list, tgt) -> tuple:
             continue
         if first_place(B, t, p, sx) == (i, st):
             return p, t, sx, "lands on the row"
-    # EC-38: a cell like "(135)" or "0.1" printed the same way in an earlier row: the whole cell as the text, with words of
-    # the cells before and after it (a prefix may end in the block before, a suffix may start in the block after)
+    # EC-38: a cell like "(135)" or "0.1" printed the same way in an earlier row: the whole cell as the text, with words of the cells before and after it
     if len(re.sub(r"[\W_]", "", s[:st] + s[st + len(text):])) == 0:
         prev = B[i - 1][1] if i else ""
         nxt = B[i + 1][1] if i + 1 < len(B) else ""
@@ -138,9 +124,7 @@ def choose(B: list, tgt) -> tuple:
 
 
 def choose_in_row(B: list, i: int, name_re, back: int = 15):
-    """EC-38: when the row's number is printed the same way in an earlier row, another cell of the same row (walking back
-    from the number's block i to the row's name) as the link's text, with words of the cells around it.
-    (prefix, text, suffix, 'lands on the row') or None."""
+    """EC-38: when the row's number is printed the same way in an earlier row, another cell of the same row"""
     for j in range(i - 1, max(-1, i - back), -1):
         x = B[j][1]
         if len(x) <= 80 and re.search(r"[A-Za-z0-9]", x):

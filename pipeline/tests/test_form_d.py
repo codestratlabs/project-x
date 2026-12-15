@@ -1,7 +1,4 @@
-"""A Form D primary_doc.xml is read field by field with labels, every value kept (Lungpacer 0001708893-17-000001).
-
-    python pipeline/tests/test_form_d.py
-"""
+"""A Form D primary_doc.xml is read field by field with labels, every value kept (Lungpacer 0001708893-17-000001)."""
 import sys
 import tempfile
 from pathlib import Path
