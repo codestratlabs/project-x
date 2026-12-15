@@ -67,6 +67,24 @@ with tempfile.TemporaryDirectory() as d:
     check("card databricks countries", db["countries"], ["US"])
     check("card databricks states", db["states"], ["US/DE", "US/CA"])
     check("card unknown", location.company_location("999", str(p))["countries"], [])
+    # the card wins over the config's "countries"; the config is the fallback when the card lacks the CIK
+    import argparse as _ap
+    import govportal.__main__ as _gm
+    _cfgp = Path(d) / "c.json"
+    from govportal.core import px as _px
+    _orig_cp = _px.config_path
+    try:
+        _cfgp.write_text(json.dumps({"countries": ["US"], "company": {"cik": "0001708893"}}))
+        _px.config_path = lambda co: _cfgp
+        _a = _ap.Namespace(company="lungpacer", all_countries=False, country="", card=str(p))
+        _l = _gm.location_of(_a)
+        check("card wins over config", (_l["countries"], _l["source"].startswith("company card")), (["CA", "US"], True))
+        _cfgp.write_text(json.dumps({"countries": ["US"], "company": {"cik": "999"}}))
+        check("config when the card lacks the CIK", _gm.location_of(_a)["source"], "company config")
+        _a.country = "FR"
+        check("--country wins", _gm.location_of(_a)["countries"], ["FR"])
+    finally:
+        _px.config_path = _orig_cp
 
 # 4. matching: own name, a name that only contains it, identifiers
 co = Company("databricks", "Databricks", re.compile("data ?bricks?", re.I), ["Databricks"],
@@ -686,6 +704,76 @@ check4("patents: every number once", sorted(r["id"] for r in o.records), ["12739
 check4("patents: the titled entry kept", ["Cookie compromise" in r["title"] for r in o.records if r["id"] == "12739101"], [True])
 check4("patents: link", [r["link"] for r in o.records if r["id"] == "12785932"],
        ["https://patentsgazette.uspto.gov/week07/OG/html/US12785932.html"])
+
+# f. the company card: three layouts, and what it adds to the searches
+from govportal import location as _loc  # noqa: E402
+
+
+def _card(path, sheets):
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    for name, rows in sheets.items():
+        w = wb.create_sheet(name)
+        for r in rows:
+            w.append(r)
+    wb.save(path)
+
+
+with tempfile.TemporaryDirectory() as _d:
+    s3 = Path(_d) / "company_card_C016_Horizon3_ai.xlsx"                              # S3 card of Dec 4
+    _card(s3, {"Company_Card_View": [["company_id", "canonical_name", "CIKs", "formd_address_latest"],
+                                     ["C016", "Horizon3.ai", "0001801975", "447 Battery Street, San Francisco, CA 94111"]],
+               "Company_Legal_Entities": [["company_id", "legal_entity_id"], ["C016", "LE041"], ["C016", "LE042"]],
+               "Legal_Entities": [["legal_entity_id", "legal_name", "jurisdiction_country", "jurisdiction_state", "legal_status"],
+                                  ["LE041", "Horizon3 AI, Inc.", "United States", "Delaware", None],
+                                  ["LE042", "HORIZON3 AI UK LTD", "United Kingdom", "England and Wales", "active"]],
+               "Names_Aliases": [["subject_id", "name", "alias_polarity", "evidence_eligible", "company_id"],
+                                 ["LE041", "Horizon 3 AI, Inc.", "alias", True, "C016"],
+                                 ["LE042", "HORIZON3 AI UK LTD", "alias_group_entity", False, "C016"],
+                                 ["C016", "Horizon 3 Healthcare", "anti_alias", False, "C016"],
+                                 ["C016", "H3", "anti_alias", False, "C016"],
+                                 ["C016", "Horizon 3", "context_guard", False, "C016"]],
+               "Identifiers": [["subject_id", "identifier_type", "identifier_value", "authority"],
+                               ["LE041", "CIK", "0001801975", "SEC"], ["LE041", "other", "X14HMBHR5XJ1", "SAM.gov"],
+                               ["LE041", "other", "080998049", "Dun & Bradstreet"]]})
+    new = Path(_d) / "Kalshi_Company_Card_.xlsx"                                        # S3 card of Dec 9: no company_id
+    _card(new, {"Company_Card_View": [["canonical_name"], ["Kalshi"]],
+                "Legal_Entities": [["legal_name", "jurisdiction_country", "jurisdiction_state", "legal_status"],
+                                   ["Kalshi Inc.", "United States", "Delaware", None], ["KALSHI UK LIMITED", "United Kingdom", None, "Active"],
+                                   ["KALSHI OLD LLC", "Cayman Islands", None, "Dissolved"]],
+                "Names_Aliases": [["belongs_to", "name", "name_type", "evidence_eligible"], ["Kalshi", "Kalshi", "brand", True],
+                                  ["Kalshi Inc.", "Kalshi, Inc.", "observed_alias", True], ["KALSHIEX LLC", "KALSHIEX LLC", "legal", True]],
+                "Identifiers": [["legal_entity", "identifier_type", "identifier_value", "authority"],
+                                ["Kalshi Inc.", "SEC CIK", "1806928", "SEC"], ["Kalshi Inc.", "EIN (federal tax ID)", "83-2967353", "IRS"],
+                                ["KALSHIEX LLC", "LEI", "2549003BV2D6TWY0BN09", "GLEIF"], ["Kalshi Inc.", "Delaware file number", "7157453", "DE"]]})
+    c = _loc.read_card("1801975", str(s3))
+    check4("s3 card: countries and state", (c["countries"], c["states"]), (["US", "GB"], ["US/DE", "US/CA"]))
+    check4("s3 card: names, not the guards", (c["names"], c["anti"]), (["Horizon 3 AI, Inc."], ["Horizon 3 Healthcare", "H3"]))
+    check4("s3 card: UEI by its authority, DUNS left out", (c["ids"]["uei"], c["ids"]["ein"]), (["X14HMBHR5XJ1"], []))
+    k = _loc.read_card("0001806928", str(new))
+    check4("dec card: by its CIK identifier", (k["countries"], k["ids"]["ein"], k["ids"]["lei"]),
+           (["US", "GB"], ["832967353"], ["2549003BV2D6TWY0BN09"]))
+    check4("dec card: names", k["names"], ["Kalshi", "Kalshi, Inc.", "KALSHIEX LLC"])
+    check4("dec card: another CIK is not this card", _loc.read_card("999", str(new))["countries"], [])
+    check4("address with no country", _loc.address_place("260 SIERRA DRIVE, SUITE 116, Exton, PA, 19341; phone 1"), ("US", "PA"))
+
+    hc = Company("horizon3_ai", "Horizon3 AI", re.compile(r"horizon ?3", re.I), ["Horizon3 AI", "Horizon3"],
+                 {"cik": ["1801975"], "cik10": ["0001801975"], "ein": [], "uei": [], "lei": []}, [], ["US", "GB"])
+    line = core.apply_card(hc, c)
+    check4("card spelling searched next to its name", hc.terms, ["Horizon3 AI", "Horizon 3 AI", "Horizon3"])
+    check4("card ids added", (hc.ids["uei"], hc.ids["cik"]), (["X14HMBHR5XJ1"], ["1801975"]))
+    check4("anti alias with the name is a look-alike", (hc.others, "not the company: Horizon 3 Healthcare" in line), (["Horizon 3 Healthcare"], True))
+    check4("look-alike set aside", core.set_aside("Horizon 3 Healthcare clinic grant", hc).startswith("look-alike"), True)
+    check4("group entity never another organisation", core.other_org("HORIZON3 AI UK LTD", hc, True, "GB"), "")
+    hc.card_names.append("Horizon3")                                                  # a short alias of the card
+    check4("short alias is not a registered entity", core.other_org("Horizon3 A/S", hc, True, "US").startswith("other organisation"), True)
+    check4("register name not in the card", core.other_org("HORIZON3 LIMITED", hc, True, "GB").startswith("other organisation"), True)
+    check4("register name with the full name kept", core.other_org("HORIZON 3 AI, INC.", hc, True, "US"), "")
+    check4("without a card the same name is kept", core.other_org("HORIZON3 LIMITED", h3, True, "US"), "")
+    hc2 = Company("horizon3_ai", "Horizon3 AI", re.compile(r"horizon ?3", re.I), ["Horizon3 AI"], {}, [], ["US"])
+    core.apply_card(hc2, c, add_terms=False)
+    check4("--term given: terms kept", hc2.terms, ["Horizon3 AI"])
+    check4("no card: nothing", core.apply_card(hc2, {}), "")
 
 print("\n".join(fails4) if fails4 else "review-fix checks passed")
 sys.exit(1 if (fails or fails2 or fails3 or fails4) else 0)

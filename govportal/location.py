@@ -111,20 +111,80 @@ def _rows(wb, name: str):
             yield dict(zip(head, r))
 
 
-def company_location(cik: str, card: str | None = None) -> dict:
-    """{'countries': [...], 'states': [...], 'source': '...', 'detail': [...]} from the first card that holds the CIK."""
+GONE = re.compile(r"dissolv|inactive|struck|withdrawn|merged|cancel|revoked|forfeit|terminat", re.I)
+ID_KIND = [("lei", re.compile(r"\blei\b|legal entity identifier", re.I), re.compile(r"^[0-9A-Z]{20}$")),
+           ("uei", re.compile(r"\buei\b|unique entity id", re.I), re.compile(r"^[0-9A-Z]{12}$")),
+           ("ein", re.compile(r"\bein\b|employer identification", re.I), re.compile(r"^\d{9}$")),
+           ("cik", re.compile(r"\bcik\b|central index key", re.I), re.compile(r"^\d{1,10}$"))]
+
+
+def _id_of(row: dict) -> tuple:
+    """(kind, value) of an Identifiers row the searches use (LEI, UEI, EIN, CIK), else ("", ""). The kind comes from
+    identifier_type ("EIN (federal tax ID)", "Unique Entity ID (SAM)", "SEC Central Index Key"), or for a type "other"
+    from the authority (SAM.gov: a UEI; GLEIF: an LEI); the value must have that identifier's form."""
+    typ, auth = str(row.get("identifier_type") or ""), str(row.get("authority") or "")
+    val = re.sub(r"[^0-9A-Za-z]", "", str(row.get("identifier_value") or "")).upper()
+    for kind, rx, form in ID_KIND:
+        by_auth = typ.strip().lower() == "other" and {"uei": "sam.gov", "lei": "gleif"}.get(kind, "~") in auth.lower()
+        if (rx.search(typ) or by_auth) and form.match(val):
+            return kind, val.lstrip("0") if kind == "cik" else val
+    return "", ""
+
+
+def address_place(text: str) -> tuple:
+    """(country, state) of a one-line address: '..., CITY, STATE 94111, COUNTRY [source]', or a U.S. one with no
+    country ('..., Exton, PA, 19341; phone ...', '..., San Francisco, CA 94111'). ("", "") when it is not clear."""
+    parts = [p.strip() for p in re.split(r"[;\[]", str(text or ""))[0].split(",") if p.strip()]
+    toks_of = lambda s: [t for t in s.upper().split() if not any(ch.isdigit() for ch in t)]      # noqa: E731
+    if not parts:
+        return "", ""
+    cc = country_code(parts[-1])
+    if cc:
+        st = " ".join(toks_of(parts[-2])) if len(parts) > 1 else ""
+        return cc, US_STATE_NAMES.get(st) or CA_PROVINCES.get(st) or (st if st in US_STATES and cc == "US" else "")
+    for p in reversed(parts[-3:]):                    # no country: a U.S. state code or name with the ZIP code
+        st = " ".join(toks_of(p))
+        if st in US_STATES or st in US_STATE_NAMES:
+            return "US", US_STATE_NAMES.get(st, st)
+    return "", ""
+
+
+def read_card(cik: str, card: str | None = None) -> dict:
+    """What the government searches take from the company card: {'countries', 'states', 'detail', 'source',
+    'company_id', 'names', 'anti', 'ids'} from the first card that holds the CIK; countries [] when none does.
+    Three layouts:
+      Form D card (Company Cards .xlsx, many companies): Company_Card_View row by CIKs, its legal entities by
+        Company_Legal_Entities, names and identifiers by subject_id.
+      S3 card of one company (company_card_C0NN_<Name>.xlsx): the same sheets, plus Names_Aliases.alias_polarity
+        (alias, alias_group_entity, anti_alias, context_guard).
+      S3 card of one company, Dec 2026 (<Name>_Company_Card.xlsx): no company_id; names by belongs_to, identifiers by
+        legal_entity; the CIK must be one of its Identifiers.
+    countries: where its legal entities are registered (not dissolved) and its principal place of business.
+    names: the company's names and its group entities' (anti_alias and context_guard left out, evidence_eligible False
+    left out). anti: names the card says are not the company. ids: {'cik', 'ein', 'uei', 'lei': [...]}."""
     from openpyxl import load_workbook
     want = str(cik or "").lstrip("0")
     for path in card_files(card):
         if not path.exists():
             continue
         wb = load_workbook(path, read_only=True)
-        view = next((r for r in _rows(wb, "Company_Card_View")
-                     if want and want in {c.strip().lstrip("0") for c in re.split(r"[;,|\s]+", str(r.get("CIKs") or ""))}), None)
-        if not view:
-            continue
-        cid = view.get("company_id")
-        les = {r["legal_entity_id"] for r in _rows(wb, "Company_Legal_Entities") if r.get("company_id") == cid}
+        views = list(_rows(wb, "Company_Card_View"))
+        keyed = bool(views) and "company_id" in views[0]
+        if keyed:
+            view = next((r for r in views if want and want in
+                         {c.strip().lstrip("0") for c in re.split(r"[;,|\s]+", str(r.get("CIKs") or ""))}), None)
+            if not view:
+                continue
+            cid = view.get("company_id")
+            les = {r["legal_entity_id"] for r in _rows(wb, "Company_Legal_Entities") if r.get("company_id") == cid}
+            mine = lambda r: (r.get("legal_entity_id") in les or r.get("subject_id") in les | {cid}      # noqa: E731
+                              or r.get("company_id") == cid)
+        else:                                            # one company per file: every row is the company's
+            ids_rows = list(_rows(wb, "Identifiers"))
+            if not want or not any(_id_of(r) == ("cik", want) for r in ids_rows):
+                continue
+            view, cid, les = (views[0] if views else {}), "", set()
+            mine = lambda r: True                        # noqa: E731
         countries, states, detail = [], [], []
 
         def add(cc: str, st: str, what: str):
@@ -135,28 +195,45 @@ def company_location(cik: str, card: str | None = None) -> dict:
             detail.append(f"{what}: {cc or '?'}{('/' + st) if st else ''}")
 
         for le in _rows(wb, "Legal_Entities"):
-            if le.get("legal_entity_id") in les:
+            if mine(le) and not GONE.search(str(le.get("legal_status") or "")):
                 cc = country_code(le.get("jurisdiction_country")) or country_code(le.get("jurisdiction_state"))
                 st = str(le.get("jurisdiction_state") or "").upper()
-                add(cc, US_STATE_NAMES.get(st) or CA_PROVINCES.get(st) or "", f"incorporated ({le.get('legal_name')})")
-        ppb = str(view.get("fd_principal_place_of_business_latest") or "")      # '..., CITY, STATE 94111, COUNTRY [src]'
-        parts = [p.strip() for p in ppb.split("[")[0].split(",") if p.strip()]
-        if parts:
-            cc = country_code(parts[-1])
-            toks = parts[-2].split() if len(parts) > 1 else []
-            while toks and any(ch.isdigit() for ch in toks[-1]):                # drop the postal code (94111, V5G 4L1)
-                toks.pop()
-            st = " ".join(toks).upper()
-            add(cc, US_STATE_NAMES.get(st) or CA_PROVINCES.get(st) or "", "principal place of business")
+                if cc:
+                    add(cc, US_STATE_NAMES.get(st) or CA_PROVINCES.get(st) or "", f"incorporated ({le.get('legal_name')})")
+        cc, st = address_place(view.get("fd_principal_place_of_business_latest") or view.get("formd_address_latest")
+                               or view.get("hq_current") or "")
+        if cc:
+            add(cc, st, "principal place of business")
         for a in _rows(wb, "Addresses"):
-            if a.get("subject_id") in les | {cid} and a.get("address_type") == "principal_place_of_business":
+            if mine(a) and "principal" in str(a.get("address_type") or "").lower():
                 cc = country_code(a.get("country"))
                 st = str(a.get("state") or "").upper()
                 if cc and cc not in countries:
-                    add(cc, US_STATE_NAMES.get(st) or CA_PROVINCES.get(st) or "", "place of business (earlier filing)")
+                    add(cc, US_STATE_NAMES.get(st) or CA_PROVINCES.get(st) or "", "place of business")
+        names, anti = [], []
+        for n in _rows(wb, "Names_Aliases"):
+            nm = re.sub(r"\s+", " ", str(n.get("name") or "")).strip()
+            if not nm or not mine(n):
+                continue
+            pol = str(n.get("alias_polarity") or n.get("name_type") or "").lower()
+            if pol == "anti_alias":
+                anti.append(nm)
+            elif pol != "context_guard" and str(n.get("evidence_eligible")) != "False":
+                names.append(nm)
+        ids = {"cik": [], "ein": [], "uei": [], "lei": []}
+        for r in _rows(wb, "Identifiers"):
+            kind, val = _id_of(r) if mine(r) else ("", "")
+            if kind and val not in ids[kind]:
+                ids[kind].append(val)
         return {"countries": countries, "states": [f"{c}/{s}" for c, s in states], "source": f"company card {path.name}",
-                "detail": detail, "company_id": cid}
-    return {"countries": [], "states": [], "source": "", "detail": []}
+                "detail": detail, "company_id": cid, "names": list(dict.fromkeys(names)), "anti": list(dict.fromkeys(anti)),
+                "ids": ids}
+    return {"countries": [], "states": [], "source": "", "detail": [], "names": [], "anti": [], "ids": {}}
+
+
+def company_location(cik: str, card: str | None = None) -> dict:
+    """read_card (kept under its first name: the countries were all it gave)."""
+    return read_card(cik, card)
 
 
 def allowed_countries(countries: list, settings: dict) -> set:

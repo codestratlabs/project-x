@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 
 from .connectors import Outcome, bulk, ckan, form, html, legistar, ods, rest, socrata
-from .core import HERE, Company, Http, load_company, load_settings, px, set_aside_record
+from .core import HERE, Company, Http, apply_card, load_company, load_settings, px, set_aside_record
 
 SITES_FILE = HERE / "sites.json"
 OVERRIDES = json.loads((HERE / "specs" / "overrides.json").read_text(encoding="utf-8"))   # host -> connector, reason
@@ -210,6 +210,8 @@ def run(co: str, only: set | None = None, use_cache: bool = True, terms: list | 
     t0 = time.time()
     allowed = allowed_countries(location["countries"], settings) if location else None
     company.countries = [str(c).upper() for c in (location or {}).get("countries") or []]
+    if (line := apply_card(company, location or {}, add_terms=not terms)):
+        progress(line)
     if allowed is not None:
         progress(f"countries searched: {', '.join(sorted(allowed))} ({location.get('source') or 'given'})")
     planned = plan_sites(settings, only, allowed)

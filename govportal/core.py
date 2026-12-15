@@ -100,6 +100,13 @@ class Company:
     ids: dict = field(default_factory=dict)   # cik, cik10, ein [..], uei [..], lei [..]
     others: list = field(default_factory=list)   # longer names company-finder judged other organisations (main pipeline)
     countries: list = field(default_factory=list)   # the company's country codes, when known (runner.run)
+    card_names: list = field(default_factory=list)  # its own and its group entities' names in the company card
+
+    def own_entity(self, name: str) -> bool:
+        """The name is one of the company's or its group entities' registered names in the company card (legal forms
+        ignored). Only the card's names that carry a legal form count: "Horizon3 A/S" is not the alias "Horizon3"."""
+        base = norm(LEGAL_FORM.sub("", name or ""))
+        return bool(base) and any(base == norm(LEGAL_FORM.sub("", n)) for n in self.card_names if LEGAL_FORM.search(n))
 
     def short_names(self) -> list:
         """Search terms that are only the beginning of the company's name ("Horizon3" of "Horizon3 AI"): other
@@ -189,6 +196,8 @@ def other_org(name: str, company: "Company", registered: bool = False, country: 
     registered: the text is an organisation name for certain (a register's name field); else it must read like one:
     start with the short name and end with a legal form. country: where that organisation is registered."""
     name = re.sub(r"\s+", " ", name or "").strip()
+    if company.own_entity(name):                        # the card says it is the company's (HORIZON3 AI UK LTD)
+        return ""
     short = company.short_names()
     if not short or not name or len(name) > 120 or norm(company.name) in norm(name) or not company.matches(name):
         return ""
@@ -197,6 +206,8 @@ def other_org(name: str, company: "Company", registered: bool = False, country: 
         return ""
     if norm(company.regex.sub(" ", base)):
         return f'other organisation: "{name}" shares only the short name with {company.name}'
+    if registered and company.card_names:              # the card lists the company's entities: this is not one
+        return f'other organisation: "{name}" is not one of the entities of {company.name} in its company card'
     if country and company.countries and country.upper()[:2] not in company.countries:
         return f'other organisation: "{name}" is registered in {country}, not a country of {company.name}'
     return ""
@@ -249,7 +260,7 @@ def set_aside(text: str, company: "Company") -> str:
     hits = [m.span() for m in company.regex.finditer(text)]
     if spans and hits and all(any(a <= x and y <= b for a, b in spans) for x, y in hits):
         inside = next(n for n in company.others if re.search(re.escape(n), text, re.I))
-        return f'look-alike name: company-finder judged "{inside}" to be another organisation'
+        return f'look-alike name: "{inside}" is another organisation (company card or company-finder)'
     return ""
 
 
@@ -322,6 +333,45 @@ def starts_with_name(text: str, company: Company) -> bool:
     (YIELDMAX DATABRICKS OPTION INCOME ETF, a fund or SPV named after the company)."""
     t = norm(text)
     return bool(t) and company.matches(text) and any(t.startswith(norm(n)) for n in {company.name, *company.terms} if norm(n))
+
+
+def apply_card(company: Company, card: dict, add_terms: bool = True) -> str:
+    """What the company card adds to the company (location.read_card): its identifiers; the other spellings of names
+    already searched ("Horizon 3 AI" of the legal name "Horizon 3 AI, Inc." when "Horizon3 AI" is searched: the
+    search-term limit counts names, so no new name is added); the names it says are not the company, as look-alikes
+    (only those that contain the company's name, "Horizon 3 Healthcare"); its own and group entities' names, never set
+    aside as other organisations. Returns one line for the log, "" when the card adds nothing."""
+    names, anti, ids = card.get("names") or [], card.get("anti") or [], card.get("ids") or {}
+    if not (names or anti or any(ids.values())):
+        return ""
+    added = {}
+    for k, vals in ids.items():
+        for v in vals:
+            if k == "cik":
+                for kk, vv in (("cik", v.lstrip("0")), ("cik10", v.zfill(10))):
+                    if vv not in company.ids.setdefault(kk, []):
+                        company.ids[kk].append(vv)
+                        added[k] = added.get(k, 0) + (kk == "cik")
+            elif v not in company.ids.setdefault(k, []):
+                company.ids[k].append(v)
+                added[k] = added.get(k, 0) + 1
+    spell = []
+    if add_terms:
+        searched = {norm(t) for t in company.terms}
+        for n in names:
+            for cand in (n, LEGAL_FORM.sub("", n).strip(" ,.")):
+                if norm(cand) in searched and company.matches(cand):
+                    spell.append(cand)
+        before = list(company.terms)
+        company.terms = terms_of([*company.terms, *spell])
+        spell = [t for t in company.terms if t not in before]
+    company.card_names = list(dict.fromkeys([*company.card_names, *names]))
+    looks = [a for a in anti if company.matches(a) and a not in company.others]
+    company.others = [*company.others, *looks]
+    return (f"company card: {len(names)} names of the company and its group entities"
+            + (f"; also searched: {', '.join(spell)}" if spell else "")
+            + (f"; not the company: {', '.join(looks)}" if looks else "")
+            + (f"; identifiers added: {', '.join(f'{k} {n}' for k, n in added.items())}" if added else ""))
 
 
 def own_full_name(text: str, company: Company) -> bool:

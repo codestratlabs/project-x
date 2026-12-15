@@ -1085,7 +1085,7 @@
     "url": "https://www.contractsfinder.service.gov.uk/api/rest/2/search_notices/json",
     "body": {
      "searchCriteria": {
-      "keyword": "{term}",
+      "keyword": "\"{term}\"",
       "types": [
        "Contract",
        "Opportunity",
@@ -1122,6 +1122,7 @@
     "id": "company_number",
     "date": "date_of_creation",
     "link": "https://find-and-update.company-information.service.gov.uk/company/{company_number}",
+    "registered_name": true,
     "label": "UK companies"
    }
   ]
@@ -1953,6 +1954,7 @@
     "id": "company_number",
     "date": "date_of_creation",
     "link": "https://find-and-update.company-information.service.gov.uk/company/{company_number}",
+    "registered_name": true,
     "label": "UK companies"
    }
   ]
@@ -2011,7 +2013,7 @@
   ],
   "requests": [
    {
-    "url": "https://www.gov.uk/api/search.json?q={term}&filter_format=cma_case&count=50&fields=title,link,public_timestamp",
+    "url": "https://www.gov.uk/api/search.json?q=%22{term}%22&filter_format=cma_case&count=50&fields=title,link,public_timestamp",
     "items": "results",
     "match": "api",
     "title": "title",

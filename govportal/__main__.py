@@ -48,7 +48,8 @@ def cmd_list(a) -> int:
 
 
 def location_of(a) -> dict | None:
-    """The company's countries: --country, else the config's "countries" (and "states"), else its company card (by CIK)."""
+    """The company's countries: --country, else its company card (by CIK: --card, PX_COMPANY_CARD or the default
+    card), else the config's "countries" (and "states") when no card holds the CIK."""
     import json
     from .core import px
     from .location import company_location
@@ -58,16 +59,22 @@ def location_of(a) -> dict | None:
         cs = [c.strip().upper() for c in a.country.split(",") if c.strip()]
         return {"countries": cs, "states": [], "source": "--country", "detail": []}
     cfg = json.loads(px.config_path(a.company).read_text(encoding="utf-8")) if px.config_path(a.company).exists() else {}
+    conf = None
     if cfg.get("countries"):
         cs = cfg["countries"]
         cs = re.split(r"[,;\s]+", cs) if isinstance(cs, str) else cs          # "US,CA" or ["US", "CA"]
-        return {"countries": [str(c).strip().upper() for c in cs if str(c).strip()], "states": cfg.get("states", []),
+        conf = {"countries": [str(c).strip().upper() for c in cs if str(c).strip()], "states": cfg.get("states", []),
                 "source": "company config", "detail": []}
     cik = str((cfg.get("company") or {}).get("cik") or "")
     loc = company_location(cik, a.card) if cik else {"countries": []}
     if loc["countries"]:
+        if conf and sorted(conf["countries"]) != sorted(loc["countries"]):
+            print(f"note: the config's countries ({', '.join(conf['countries'])}) differ from the card's: the card is used")
         return loc
-    return {"countries": [], "source": ""}
+    if a.card:
+        print(f"WARNING: CIK {cik or '(none in the config)'} is not in the company card {a.card}"
+              + ("; the config's countries are used" if conf else ""))
+    return conf or {"countries": [], "source": ""}
 
 
 def cmd_run(a) -> int:
