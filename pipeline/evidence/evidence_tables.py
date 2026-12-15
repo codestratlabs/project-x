@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Read every number by rule, with no model: iXBRL tags, then HTML tables by their printed column headers, then fixed text layouts.
-One row per source cell group. Every row keeps the filing, table, row, printed header, printed unit and raw cells. A row that cannot be tied to a column and a unit goes to review, never into evidence.
-
-    python evidence_tables.py databricks --folders databricks databricks_ncsr databricks_delta
-"""
+"""Read every number by rule, with no model: iXBRL tags, then HTML tables by their printed column headers, then fixed text layouts."""
 from __future__ import annotations
 
 import argparse
@@ -55,10 +51,7 @@ def grid(tr: str) -> list:
 
 
 def header_of(rows: list) -> list:
-    """The printed header cells of a table, or nothing (rows: the cells of each row above the company's row, see grid).
-    A header row names a value or a cost column and holds no large number. Only a table with no such row may take a row
-    that names a commitment column (an unfunded-commitments table prints its own header: "Total commitments | Less: drawn
-    | Total undrawn")."""
+    """The printed header cells of a table, or nothing (rows: the cells of each row above the company's row, see grid)."""
     for words in (r"\bvalue\b|\bcost\b", r"\bcommitments?\b|\bundrawn\b|\bunfunded\b"):
         for g in rows[:30]:
             if g is None:                              # a hidden row (tree reader)
@@ -102,10 +95,7 @@ SCHED = re.compile(r"(?:schedules?|statements?|portfolio|summary)\s+of\s+investm
 
 
 def anchors(t: str) -> list:
-    """Dated headings of the holdings tables in a filing: (position, date). A row takes the nearest one above it, so a 10-Q
-    that prints this quarter's schedule and last year-end's schedule gives each row its own date. Only headings count: the
-    date must sit right after (or right before) the words, and a sentence that refers to the schedule ("see the Statement
-    of Investments") is not a heading."""
+    """Dated headings of the holdings tables in a filing: (position, date)."""
     out = []
     for m in SCHED.finditer(t):
         if re.match(r"restricted|unfunded", m[0], re.I):      # notes inside a schedule: their dates are purchase or expiry dates
@@ -127,8 +117,7 @@ def anchors(t: str) -> list:
 
 
 def period(t: str, form: str) -> str:
-    """The period a fund shareholder report covers ("Date of reporting period: June 30, 2025"). Used only for N-CSR and
-    N-CSRS, which hold one schedule per fund at that date; other forms can hold schedules at two dates."""
+    """The period a fund shareholder report covers ("Date of reporting period: June 30, 2025")."""
     if not form.upper().startswith("N-CSR"):
         return ""
     tags = set(re.findall(r'name="dei:DocumentPeriodEndDate"[^>]*>\s*(?:<[^>]+>\s*)*([^<]{6,30}?)\s*<', t[:3000000]))
@@ -153,9 +142,7 @@ def period(t: str, form: str) -> str:
 
 
 def doc_period(t: str) -> str:
-    """The period the filing reports on, from its own iXBRL cover tag (dei:DocumentPeriodEndDate), as written; "" when the
-    filing has no such tag or gives more than one. The date of a sentence's filing, not of a table near it. The tag can
-    hold other tags ("March 31, <ix:nonNumeric ...>2024</ix:nonNumeric>"), so its whole element is read."""
+    """The period the filing reports on, from its own iXBRL cover tag (dei:DocumentPeriodEndDate), as written; "" when the filing has no such tag or gives more than one."""
     tags = set()
     for m in re.finditer(r'<ix:nonNumeric\b[^>]*name="dei:DocumentPeriodEndDate"[^>]*>', t, re.I):
         depth, k = 1, m.end()
@@ -177,12 +164,7 @@ PAGE_FURNITURE = re.compile(r"(?:page\s+)?(?:[A-Z]{1,2}\s?-\s?)?\d{1,4}|table\s+
 
 
 def printed_table_date(t: str, a: int, pos: int) -> str:
-    """The one date the filing prints for a whole table as "as of <date>": in the table's own header rows (the rows above
-    the name's row, before the first row with a number), or in the text right above the table: the line just above it
-    when it is a heading ("Allocation as of March 31, 2023 (expressed as ...)") or a lead-in ending in ':' ("As of March
-    31, 2023, the allocation ... was as follows:"), and a lead-in just above that heading. "" unless exactly one such date
-    is printed there and no other year: "as of March 31, 2024 and 2023" names two periods. Shown only for rows with no
-    other date; it never replaces or feeds the date a holding is checked against."""
+    """The one date the filing prints for a whole table as "as of <date>": in the table's own header rows"""
     texts = []
     row_at = t.rfind("<tr", a, pos)
     for tr in re.findall(r"<tr\b.*?</tr>", t[a:row_at] if row_at > a else "", re.I | re.S)[:6]:
@@ -245,8 +227,7 @@ def from_ixbrl(t: str, key: str) -> list:
 
 
 def regex_rows(t: str, m, key: str):
-    """The regular-expression reading of the table around a mention: (table start, cells of each row, row index), or None.
-    Kept as the cross-check of the tree reader (tree_reader.py)."""
+    """The regular-expression reading of the table around a mention: (table start, cells of each row, row index), or None."""
     a = t.rfind("<table", 0, m.start())
     z = t.find("</table>", m.end())
     if a < 0 or z < 0 or t.rfind("</table>", a, m.start()) >= 0 or z - a > 2000000:
@@ -263,9 +244,7 @@ def regex_rows(t: str, m, key: str):
 
 
 def tree_rows(t: str, m, key: str, tree):
-    """The tree reading (lxml) of the table around a mention, in the same shape as regex_rows. The row index given back is
-    counted the way the later steps count it (the n-th '<tr' of the table in the raw text), so written_proof and
-    validate_all, which read the row again by that count, stay an independent check of this reading."""
+    """The tree reading (lxml) of the table around a mention, in the same shape as regex_rows."""
     if z_too_big(t, m):
         return None
     got = tree.rows_at(m.start())
@@ -338,9 +317,7 @@ def from_table(t: str, m, key: str, last: list, tree=None):
         elif v and name is None and amount_cell(c[2]) and target[4].strip():
             unnamed.append(target[4].strip())
     pos_read = {k: r[k] for k in ("qty", "cost", "value", "commitment")}       # reading 1: by column position
-    # Amounts sit at the end of a schedule row in the order of the last header columns (par, cost, fair value, % of net
-    # assets). When the row ends with as many amount cells as the header ends with amount columns, pair them from the right:
-    # this survives header and data cells that are split or spanned differently ($ signs, brackets, empty spacer cells).
+    # Amounts sit at the end of a schedule row in the order of the last header columns (par, cost, fair value, % of net assets).
     AMT = ("qty", "cost", "value", "commitment", "pct", "per_share", "unrealized", "funded", "total")
     hk = []
     kstart = next((c[0] for c in g if re.search(key, c[2], re.I)), 0)
@@ -408,8 +385,7 @@ def from_table(t: str, m, key: str, last: list, tree=None):
         r["cost"] = float(cost[1].replace(",", ""))
         units["cost"] = units.get("value") or (None, "")
     if not r["problem"] and r["value"] is None and r["commitment"] is None and unnamed:
-        # no value was read, yet an amount sits under a header the code cannot name ("FV of Investment" before FV was a
-        # name of the value column): that amount may be the value. Held back with the header, never dropped in silence.
+        # no value was read, yet an amount sits under a header the code cannot name ("FV of Investment" before FV was a name of the value column): that amount may be the value.
         r["problem"] = "no value read; an amount sits in a column the code could not name: " + "; ".join(dict.fromkeys(unnamed))[:150]
     f = [u[0] for k, u in units.items() if k != "qty" and u and u[0]]
     if f:
@@ -422,8 +398,7 @@ def from_table(t: str, m, key: str, last: list, tree=None):
             not re.search(key, c[2], re.I) and ((c[2].strip() == "$" and ci + 1 < len(g) and NUMBER.match(g[ci + 1][2]))
                                                 or (c[2].lstrip().startswith("$") and NUMBER.match(c[2])))
             for ci, c in enumerate(g)):
-        # no scale words in the header or above the table (those are read first), and the row prints $ with its amounts
-        # ("$ | 20,624,260", "$20,142,987"): the amounts are in dollars
+        # no scale words in the header or above the table (those are read first), and the row prints $ with its amounts ("$ | 20,624,260", "$20,142,987")
         r["unit_factor"], r["unit"] = 1, "dollars, $ printed with the amounts of the row"
     else:
         r["unit_factor"], r["unit"] = 1, "no unit printed; dollars"
@@ -443,8 +418,7 @@ YEAR = re.compile(r"(?:19|20)\d{2}")
 
 
 def amount_cell(x: str) -> bool:
-    """A cell that can be an amount: a number of 100 or more. A bare year (1900-2099 with no comma, $ or decimals, e.g.
-    'Director since 2020' in a board table) is not; '2,020' or '$2020' still is."""
+    """A cell that can be an amount: a number of 100 or more."""
     m = NUMBER.match(x)
     return bool(m) and float(m[1].replace(",", "")) >= 100 and not YEAR.fullmatch(x.strip())
 
@@ -453,11 +427,7 @@ WORD = re.compile(r"[A-Za-z][A-Za-z’'-]*")
 
 
 def prose_cell(g: list, key: str) -> bool:
-    """Is the cell that names the company running text, not a row of data? Proxy statements and prospectuses put whole
-    paragraphs in tables only to place them on the page. A data row has short cells and amounts; a security description
-    ("Lungpacer Medical Inc., Series B Preferred Stock (acquired 3/1/20) (a)(b)") is mostly capitalised words. So: the
-    name's cell has at least 25 words, at least 3 of them sentence words in lower case making up 40% or more, a full stop
-    followed by more text or at the end, and no other cell of the row holds an amount of 100 or more."""
+    """Is the cell that names the company running text, not a row of data?"""
     cell = next((c[2] for c in g if re.search(key, c[2], re.I)), "")
     words = WORD.findall(cell)
     if len(words) < 25:
@@ -487,9 +457,7 @@ def from_text(t: str, m, key: str):
 
 
 def from_layout(t: str, m, key: str, lay):
-    """A holding on a page of absolutely placed text boxes: the boxes on the name's line (and the lines its text runs on to)
-    are the row; each number takes the column label printed above it, right-aligned (layout_reader.assign). A row whose
-    numbers do not all have a label above them is kept for review, never read by column order."""
+    """A holding on a page of absolutely placed text boxes: the boxes on the name's line (and the lines its text runs on to) are the row"""
     i = lay.line_at(m.start())
     if i is None:
         return None
@@ -530,10 +498,7 @@ PDF_AMT = re.compile(r"(?<![\w/.%(+-])(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+|\
 
 
 def pdf_row(lines: list, j: int, key: str) -> str:
-    """The lines of one table row of a PDF: from the line naming the company (and the line before it when the name starts
-    there, e.g. 'Investment in Aeon Partners Fund Series DB' / '(Databricks, Inc.)* ... 716 538') down to the first line
-    that carries at least two amounts (dates, percents and note marks such as (10) are not amounts). Lines of the rows
-    above and below are left out: their numbers belong to other companies."""
+    """The lines of one table row of a PDF: from the line naming the company"""
     m = re.search(key, lines[j], re.I)
     k = next((x for x in range(j, min(len(lines), j + 6)) if len(PDF_AMT.findall(lines[x][m.end():] if x == j else lines[x])) >= 2), None)
     if k is None:                                       # no line with two amounts: not a table row (a chart or a legend
@@ -543,14 +508,12 @@ def pdf_row(lines: list, j: int, key: str) -> str:
 
 
 def pdf_text(t: str) -> str:
-    """pdfium marks a hyphen printed at a line end with U+FFFE: it is a printed hyphen, so write '-' (as on the page).
-    Private-use characters are icon glyphs (bullets, arrows) with no text meaning: drop them."""
+    """pdfium marks a hyphen printed at a line end with U+FFFE: it is a printed hyphen, so write '-' (as on the page)."""
     return re.sub("[\ue000-\uf8ff]", "", t.replace("\ufffe\r\n", "-").replace("\ufffe", "-"))
 
 
 def stutter(s: str) -> bool:
-    """A word fragment printed again and again, e.g. 'Databricks abricks agr abricks agr': the PDF draws the same text
-    several times with small offsets and the text layer keeps every copy."""
+    """A word fragment printed again and again, e.g. 'Databricks abricks agr abricks agr'"""
     toks = [t.lower() for t in re.findall(r"[A-Za-z]{3,}", s)]
     for i in range(len(toks) - 1):                          # a word, then its own tail repeated: 'databricks abricks ... abricks ... abricks'
         w, t = toks[i], toks[i + 1]
@@ -560,9 +523,7 @@ def stutter(s: str) -> bool:
 
 
 def ocr_clean(s: str) -> str:
-    """Text a PDF carries for a picture (logos in a diagram) is OCR output with marks such as '~', ')(', '~I', '.:Ill ■ ......'.
-    When a line has three or more such marks ('~' or '■'), keep only the words (two or more characters, starting and
-    ending with a letter or digit); the marks are not printed text."""
+    """Text a PDF carries for a picture (logos in a diagram) is OCR output with marks such as '~', ')(', '~I', '.:Ill ■ ......'."""
     toks = s.split()
     if sum(1 for t in toks if "~" in t or "■" in t) < 3:
         return s
@@ -573,8 +534,7 @@ PDF_SPLIT = re.compile(r"(?<=[.!?])\s+(?=[A-Z])")
 
 
 def _pdf_split(lines: list, lo: int, hi: int, j: int):
-    """Lines lo..hi-1 joined; the (start, end) of each sentence, and the span of line j in the joined text. A newspaper page
-    reference printed after a sentence at the end of a line ("... later this year. B1") belongs to the item before it."""
+    """Lines lo..hi-1 joined; the (start, end) of each sentence, and the span of line j in the joined text."""
     parts = [(k, x) for k, x in enumerate(lines[lo:hi], lo) if x]
     flat, a0 = "", 0
     for k, x in parts:
@@ -596,8 +556,7 @@ SENT_END = re.compile(r"[.!?][\"”’)]?$")
 
 
 def pdf_sentences(lines: list, j: int, key: str) -> list:
-    """The sentences of lines j-3 .. j+3 that lie on line j and name the company. A sentence of running text that is cut at the
-    window's last line is read on, up to 8 more lines, when it ends there with a full stop and no bullet starts on the way."""
+    """The sentences of lines j-3 .. j+3 that lie on line j and name the company."""
     lo = max(0, j - 3)
     flat, spans, a0, z0 = _pdf_split(lines, lo, j + 4, j)
     out = []
@@ -619,8 +578,7 @@ def pdf_sentences(lines: list, j: int, key: str) -> list:
 
 
 def cut_tail(s: str, key: str) -> str:
-    """Text after the sentence's last full stop that has no lower-case letter and does not name the company is not part
-    of the sentence (e.g. a page stamp in a font whose letters do not decode: ')LOHGSXUVXDQWWR5XOH')."""
+    """Text after the sentence's last full stop that has no lower-case letter and does not name the company is not part of the sentence"""
     m = re.fullmatch(r"(.*[.!?][\"”’)]?)\s+([^a-z]+)", s, re.S)
     if m and re.search(r"[A-Za-z]", m[2]) and not re.search(key, m[2], re.I):
         return m[1]
@@ -628,8 +586,7 @@ def cut_tail(s: str, key: str) -> str:
 
 
 def from_ncen(t: str, key: str) -> list:
-    """Form N-CEN is XML: a principal transaction names the company as the counterparty of the fund's purchases or sales
-    over the fund's fiscal year. Read the fields directly."""
+    """Form N-CEN is XML: a principal transaction names the company as the counterparty of the fund's purchases or sales over the fund's fiscal year."""
     end = re.search(r'reportEndingPeriod="(\d{4}-\d{2}-\d{2})"', t)
     out = []
     for m in re.finditer(r"<principalTransaction>(.*?)</principalTransaction>", t, re.S):
@@ -710,10 +667,7 @@ RECOVER = ("no column header found", "amount cells at the end of the row but", "
 
 
 def second_reading(t: str, m, key: str, ctx2: dict, r: dict):
-    """A row this reader holds back for its layout gets a second reading by the second reader's rules (second_reader.py): a continuation page with no header (the header of
-    the earlier table of the same schedule, when it fits the row), a header printed over two rows, value columns by date (one row per date), numbers
-    printed a column off their header. Its rows replace the held-back row only when every one is clean and has an amount; they keep one reading
-    ("methods"), so evidence_build still needs Form N-PORT, or a single amount, to accept them. A row this reader read cleanly is never changed."""
+    """A row this reader holds back for its layout gets a second reading by the second reader's rules (second_reader.py): a continuation page with no header"""
     prob, how = r.get("problem") or "", ""
     if any(p in prob for p in RECOVER):
         how = prob
@@ -769,8 +723,7 @@ def in_notes(ctx2: dict, pos: int) -> bool:
         ctx2["titles_at"] = [m.start() for m in SCHED_TITLE.finditer(t) if L2.AT_START.search(t[max(0, m.start() - 80):m.start()])]
     heads = [p for p, *_ in L2.heads_of(ctx2) if p < pos]
     last = max(heads) if heads else -1
-    # EC-32: a notes heading followed by a schedule title before the row (the next fund's schedule, a schedule printed after the notes,
-    # or a table-of-contents line before the schedule) does not put the row in the notes
+    # EC-32: a notes heading followed by a schedule title before the row
     return any(last < p < pos and not any(p < s < pos for s in ctx2["titles_at"]) for p in ctx2["notes_at"])
 
 
@@ -785,10 +738,7 @@ def after_date(row_date: str, period: str) -> bool:
 
 
 def check_date(d: str, src: str, sch: str, ctx2: dict, pos: int, filed: str, per: str = "", row_date: str = "") -> tuple:
-    """Two readings of a row's date must agree. The first is as_of(): the nearest dated heading above the row. The second is the second reader's: the
-    schedule heading whose schedule has not ended at the row (a statement or notes heading ends it), else a dated notes heading. A disagreement,
-    a schedule that has ended, or a date after the filing gives no date (the row goes to review), never a guess. When only the second reader finds
-    a heading above the row, its date is used."""
+    """Two readings of a row's date must agree."""
     import datetime as dt
     heads = L2.heads_of(ctx2)
     cover = L2.head_of(heads, pos)
@@ -810,8 +760,7 @@ def check_date(d: str, src: str, sch: str, ctx2: dict, pos: int, filed: str, per
             return d, src, sch
         if second == "ended":
             if per and norm_any(per) == first and not in_notes(ctx2, pos) and not after_date(row_date, first):
-                # N-CSR/N-CSRS: one date for every holdings table of the report, printed on its cover. Never for a table in the
-                # notes (subsequent events, commitments made later) or a row whose own printed date is after the period.
+                # N-CSR/N-CSRS: one date for every holdings table of the report, printed on its cover.
                 return d, "reporting period on the cover of the N-CSR; the heading above has the same date", sch
             return "", f"no date found: the schedule dated {d} ends before this table", sch
         return "", f"no date found: two date readings differ ({d} vs {second})", sch

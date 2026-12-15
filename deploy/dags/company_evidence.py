@@ -1,40 +1,4 @@
-"""
-### company_evidence
-
-One run of the company evidence pipeline for one company (deploy/INTERFACES.md, deploy/ARCHITECTURE.html).
-
-Triggered by **company_intake** with `conf={"company": "<co>", "run_id": "<run_id>"}` and the same Airflow run id.
-To run a company by hand, trigger it with those two params and the same run id (deploy/README.md section 12): every
-task first checks that the conf's `run_id` is this DAG run's id and fails at once otherwise, because the tasks write
-under the conf's id and company_intake finds a run in Airflow by that id. (`airflow dags test` cannot set a run id, so
-its runs stop there.)
-
-Tasks, in order: `aliases >> download >> finder >> records >> evidence >> indirect >> publish >> finalize`.
-Each runs the pipeline image as `python -m px_runner <task> --company <co> --run-id <run_id>` with the `PX_*`
-settings as environment, on the backend named by the Variable `px_task_backend`:
-
-- `docker`: DockerOperator on an Airflow worker of the queue `px_queue` (Airflow's default queue when it is not set;
-  the large queue `px_large_queue` for `evidence`). Every container on a worker uses that worker's AWS role. Before a
-  task starts its container, it stops and removes the containers that earlier tries of the same task left on that
-  Docker daemon (a try whose worker died), and removes the exited containers of the company's earlier runs there. A
-  container gets `docker stop` (the runner records the stop) before it is removed, also when its try times out. A try
-  that Airflow stops from outside (the DAG run's timeout, the task marked failed) is killed 5 seconds later, before
-  it can remove its container: that one stays, exited, until the company's next run on that worker removes it.
-- `ecs`: EcsRunTaskOperator (Fargate) with a command override; `evidence` gets the larger task size
-  (`px_ecs_large_overrides`). Each task runs as the task role of its secret: `download` as `px_ecs_task_role_sec`,
-  `finder` and `indirect` as `px_ecs_task_role_llm`, the others as the task definition's role, which reads no secret.
-
-`download` runs in the SEC pool (`px_sec_pool`); on `docker`, at most `px_large_slots` `evidence` tasks run at once.
-Tasks retry twice, 5 minutes apart, and each try is stopped after `px_task_timeout_hours`. `finalize` always runs
-(`all_done`) and ends the DAG run `failed` when a pipeline task did not succeed, so the run's state here matches its
-run record `runs/<co>/<run_id>.json`; it retries only when it did not work itself (a Docker or ECS error, S3). A task
-that fails e-mails `px_alert_emails`; `finalize` e-mails only when it did not work itself (the runner records a failed
-run and exits 0). A DAG run that is still not done after `px_run_timeout_hours` (a hung task, a pool that does not
-exist) is failed by Airflow and e-mailed by the DAG's own callback.
-
-An invalid Variable (unknown backend, ECS settings missing, malformed JSON) does not stop this file from importing:
-every task then fails at once with the reason, and the failure e-mail carries it.
-"""
+"""### company_evidence"""
 
 from __future__ import annotations
 
@@ -71,8 +35,7 @@ LARGE_TASK = "evidence"
 # The image's entrypoint; set again for the docker backend so a task never depends on how the image was built.
 ENTRYPOINT = ["python", "-m", "px_runner"]
 _OK_STATES = ("success", "skipped")
-# The secret each task reads (deploy/INTERFACES.md, Runner) and so, on ecs, the task role it runs as; other tasks run
-# as the task definition's role, which reads no secret.
+# The secret each task reads (deploy/INTERFACES.md, Runner) and so, on ecs, the task role it runs as; other tasks run as the task definition's role, which reads no secret.
 TASK_ROLE = {"download": "task_role_sec", "finder": "task_role_llm", "indirect": "task_role_llm"}
 _ROLE_ARN_RE = re.compile(r"arn:aws[a-z-]*:iam::\d{12}:role/[\w+=,.@/-]+")
 # How long an earlier try's container gets to record its stop (the runner's SIGTERM handler) before Docker kills it.
@@ -85,13 +48,7 @@ def runner_args(task_id: str) -> list[str]:
 
 
 def fail_if_run_failed(context: MutableMapping[str, Any], result: Any = None) -> None:
-    """``post_execute`` of ``finalize``: raise ``RunFailed`` when a pipeline task did not succeed.
-
-    ``finalize`` is the DAG's only leaf, and Airflow sets a DAG run's state from its leaves; without this check a
-    run whose ``download`` failed would show ``success`` once ``finalize`` had written the record (the runner's
-    finalize exits 0 for a failed run too). When the states cannot be read, ``finalize`` fails (it is retried, then
-    e-mailed) rather than let a failed run show ``success``; clearing ``finalize`` checks again.
-    """
+    """``post_execute`` of ``finalize``: raise ``RunFailed`` when a pipeline task did not succeed."""
     ti = context["ti"]
     try:
         found = ti.get_task_states(dag_id=ti.dag_id, task_ids=list(PIPELINE_TASKS), run_ids=[ti.run_id])
@@ -105,12 +62,7 @@ def fail_if_run_failed(context: MutableMapping[str, Any], result: Any = None) ->
 
 
 def check_run_id(context: MutableMapping[str, Any]) -> None:
-    """``pre_execute`` of every task: the conf's ``run_id`` (used in every S3 key) must be this DAG run's id.
-
-    company_intake asks Airflow about a run by its record's run id, so a run triggered under another id (the UI's
-    default ``manual__...``) would look dead to it and be started again, and two DAG runs with the same conf would
-    write the same record and files. ``finalize`` raises ``RunFailed`` (no second e-mail) and writes nothing.
-    """
+    """``pre_execute`` of every task: the conf's ``run_id`` (used in every S3 key) must be this DAG run's id."""
     conf_run_id, run_id = (context.get("params") or {}).get("run_id"), context.get("run_id")
     if conf_run_id != run_id:
         message = (
@@ -128,31 +80,14 @@ def container_prefix(company: str, task_id: str, run_id: str) -> str:
 
 
 def _run_of_container(name: str, company: str) -> str | None:
-    """The run id in the name of one of the company's task containers (``container_prefix`` + try number), or None.
-    Only run ids that start with their time, as the intake's do, so a container of a company whose name continues this
-    one's (``acme`` and ``acme-x``) is never taken for one of this company's."""
+    """The run id in the name of one of the company's task containers (``container_prefix`` + try number), or None."""
     tasks = "|".join(map(re.escape, (*PIPELINE_TASKS, FINALIZE)))
     found = re.fullmatch(rf"px-{re.escape(company)}-(?:{tasks})-(\d{{8}}T\d{{6}}Z-[A-Za-z0-9_.-]+)-\d+", name)
     return found.group(1) if found else None
 
 
 def stop_earlier_containers(context: MutableMapping[str, Any]) -> None:
-    """``pre_execute`` of every task on the docker backend: ``check_run_id``, then clear what earlier tries and runs of
-    the company left on this Docker daemon.
-
-    - The containers of earlier tries of this task of this run are stopped and removed. When an Airflow worker dies
-      (restart, deploy, kill), Docker keeps its container running, because the task's own clean-up (``on_kill``, the
-      removal after ``execute``) never runs; the retry would then run a second copy of the task beside it, both writing
-      the same files and run record. ``docker stop`` first, so the runner records the stop.
-    - The exited containers of the company's earlier runs are removed. A try that Airflow stops from outside (the DAG
-      run's ``dagrun_timeout``, the task marked failed or skipped) is killed 5 seconds after its SIGTERM, while
-      ``on_kill``'s ``docker stop`` still gives the runner up to ``STOP_SECONDS`` to record the stop; the container
-      then stays, exited, with what it staged, and no later try of that run comes to remove it. Running containers of
-      other runs are left alone.
-
-    Docker errors fail the try (and it is retried) rather than start a container beside one that may be running. A
-    container left on another worker's Docker daemon is not seen here (deploy/README.md, section 14).
-    """
+    """``pre_execute`` of every task on the docker backend: ``check_run_id``, then clear what earlier tries and runs of the company left on this Docker daemon."""
     check_run_id(context)
     task, params = context["ti"].task, context.get("params") or {}
     company, run_id = params["company"], params["run_id"]
@@ -186,13 +121,7 @@ def stop_earlier_containers(context: MutableMapping[str, Any]) -> None:
 
 @functools.cache
 def _docker_operator() -> type:
-    """DockerOperator whose container is stopped with ``docker stop`` before it is removed, also when a try times out.
-
-    The provider's ``auto_remove`` removes the container with SIGKILL as soon as ``execute`` is left, so on an
-    ``execution_timeout`` the runner never got the SIGTERM on which it records the stop (and ``indirect`` uploads the
-    filings it finished), and the provider's ``on_kill`` then failed on the removed container, which replaced the
-    timeout as the task's error (provider 4.5.6). Created on first use: the ecs backend needs no docker provider.
-    """
+    """DockerOperator whose container is stopped with ``docker stop`` before it is removed, also when a try times out."""
     from airflow.providers.docker.operators.docker import DockerOperator
     from docker.errors import APIError, NotFound
 
@@ -286,9 +215,7 @@ def _ecs_task(task_id: str, env: dict[str, str], ecs: Mapping[str, Any], **kwarg
         awslogs_region=ecs["region"] if log_group else None,
         awslogs_stream_prefix=f"ecs/{container}" if log_group else None,
         reattach=True,
-        # never deferred, whatever [operators] default_deferrable says: Airflow 3.2 applies execution_timeout (the
-        # px_task_timeout_hours stop) only while execute() runs on a worker, and a deferred try that dagrun_timeout
-        # skips gets no on_kill, so its ECS task would keep running
+        # never deferred, whatever [operators] default_deferrable says: Airflow 3.2 applies execution_timeout
         deferrable=False,
         **kwargs,
     )
@@ -323,11 +250,7 @@ def _ecs_settings() -> dict[str, Any]:
 
 
 class MisconfiguredTask(BaseOperator):
-    """Stands in for every task while a Variable is invalid: fails at once, without retries, with the reason.
-
-    The DAG still imports, so the failure reaches the task's e-mail callback; an import error would reach no one.
-    ``finalize`` raises ``RunFailed``: the failed first task has already sent the e-mail.
-    """
+    """Stands in for every task while a Variable is invalid: fails at once, without retries, with the reason."""
 
     ui_color = "#f4c7c3"
 
@@ -429,8 +352,7 @@ def make_task(task_id: str, **kwargs: Any):
 )
 def company_evidence():
     steps = [make_task(task_id) for task_id in PIPELINE_TASKS]
-    # retried like the others: RunFailed (the run's verdict) is an AirflowFailException, which is never retried, so
-    # a retry happens only when finalize itself did not work (a Docker or ECS error, S3, the task states unreadable)
+    # retried like the others: RunFailed (the run's verdict) is an AirflowFailException, which is never retried, so a retry happens only when finalize itself did not work
     final = make_task(FINALIZE, trigger_rule=TriggerRule.ALL_DONE, post_execute=fail_if_run_failed)
     chain(*steps, final)
 

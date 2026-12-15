@@ -1,14 +1,5 @@
 #!/usr/bin/env python3
-"""The company profile every language-model step receives, built from the company card (input/formd/company_cards_<Name>_*.xlsx,
-built from SEC Form D) plus the company list row (input/<co>_input.csv).
-
-    python pipeline/sources/card_profile.py <co>      -> work/inputs/<co>/profile.csv
-
-The output has the columns of input/<co>_input.csv, so the same file goes to company-finder (-c), to
-evidence/layer_trim.py and to indirect/indirect_mentions.py (--profile). Its description says what comes from the card
-(Form D: legal name, incorporation, industry, place of business, offerings, officers and directors) and keeps the company
-list's business description, marked as not from the card when the list says so. Values are copied, not rewritten.
-"""
+"""The company profile every language-model step receives, built from the company card"""
 from __future__ import annotations
 
 import csv
@@ -54,9 +45,7 @@ def main() -> int:
     le = sheet(wb, "Legal_Entities")[0]
     comp = (sheet(wb, "Companies") or [{}])[0]
     offs = sorted(sheet(wb, "FormD_Offerings"), key=lambda r: str(r.get("first_sale_date_start") or ""))
-    # Two card layouts: the Form D card (fd_* columns) and the S3 Documents card of Dec 2026 (company_card_C0NN_<Name>.xlsx),
-    # which keeps the same Form D facts in FormD_Offerings (filed_date, industry_group, year_of_incorporation),
-    # X_FormD_People and Company_Card_View.formd_address_latest. Each value is read from whichever layout has it.
+    # Two card layouts: the Form D card (fd_* columns) and the S3 Documents card of Dec 2026
     filed = lambda o: o.get("fd_filing_date") or o.get("filed_date")                                 # noqa: E731
     dates = sorted(day(filed(o)) for o in offs if filed(o))
     n_filings = view.get("fd_n_form_d_filings") or (len(offs) if offs and "filed_date" in offs[0] else None)

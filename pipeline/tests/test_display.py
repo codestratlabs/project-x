@@ -1,10 +1,4 @@
-"""How table rows, list items and PDF leader rows are shown in the workbook. Cases cut from real filings:
-Frontier Funds 10-Q 0001213900-24-041845 (a sign in its own cell), Frontier 8-K 0001213900-24-011066 (a bullet laid
-out as a one-row table), UBS 20-F 0001610520-26-000023 (a list drawn as boxes), Royal Caribbean 10-K 0000884887-05-000004
-(a dot-leader table in a PDF, "Horizon" with footnote mark 3).
-
-    python pipeline/tests/test_display.py
-"""
+"""How table rows, list items and PDF leader rows are shown in the workbook."""
 import ast
 import re
 import sys
@@ -258,8 +252,7 @@ for x in ("( 2,524 )", "Horizon3 Investment Management LLP , Inc .", "a  b", "13
     want = ln["link"]("https://x/y.htm", x).split("#:~:text=", 1)[1]
     check(f"browser_text cleans like findings_excel.link: {x!r}", ln["link"]("https://x/y.htm", FR.browser_text(x)).split("#:~:text=", 1)[1], want)
 
-# 11. text too small to read: a second name inside the words the row before shows is the same place (Dynatrace 8-K
-#     0001773383-26-000059, "of Arize AI, Inc. (the 'Arize Acquisition')"); a name further on, or in another small text, is its own row
+# 11. text too small to read: a second name inside the words the row before shows is the same place
 filler = "lorem ipsum dolor sit amet " * 15                       # about 400 characters
 tiny = ('<p><img src="slide1.jpg" alt="slide1"></p><p style="font-size:1pt">Approved Fund means a Fund. ' + filler
         + 'the proposed acquisition of Arize AI, Inc. (the &#8220;Arize Acquisition&#8221;) shall be deemed permitted. ' + filler

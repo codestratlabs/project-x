@@ -1,6 +1,4 @@
-"""Pieces of the indirect step: the trigger words, the sentence around a word, and the scope of one filing (its paragraphs,
-the listed companies named in each paragraph, the filer). Only the companies in the filing's company-finder mentions are used.
-"""
+"""Pieces of the indirect step: the trigger words, the sentence around a word, and the scope of one filing"""
 from __future__ import annotations
 
 import re
@@ -26,8 +24,7 @@ TRIGGER_RX = {
     "third_plural": re.compile(r"\b(they|their|theirs|them|themselves)\b", re.I),
     # a defined term is capitalised ("the Company"); lower-case "the corporation" is generic legal text
     "defined_term": re.compile(r"\b[Tt]he (Company|Fund|Issuer|Registrant|Partnership|Trust|Corporation)\b"),
-    # lower-case noun phrases that point back to a named company ("public information about the company's operating
-    # history", "such issuer"); case-sensitive so the capitalised defined terms above stay with the filer
+    # lower-case noun phrases that point back to a named company ("public information about the company's operating history", "such issuer")
     "third_noun": re.compile(r"\b(?:[Tt]he|[Ss]uch|[Tt]his|[Tt]hat) (?:company|issuer|firm|startup)(?:['’]s)?(?![\w-])"),
 }
 FILER_RULE_TYPES = {"first_person", "defined_term"}   # resolved by rule to the filer
@@ -100,8 +97,7 @@ def listed_near(scope: Scope, pid: int, window: int) -> dict:
 
 
 def context_lines(scope: Scope, pid: int, before: int = 2, after: int = 1, cut: int = 350, tail: bool = False) -> tuple[str, str]:
-    """(text of previous paragraphs, text of next paragraphs) as [ctx] lines, for resolving pronouns. tail=True shows the
-    END of each previous paragraph (the words closest to the pronoun) instead of its start."""
+    """(text of previous paragraphs, text of next paragraphs) as [ctx] lines, for resolving pronouns. tail=True shows the END of each previous paragraph"""
     prev = [f"[ctx] {(scope.by_id[q].text[-cut:] if tail else scope.by_id[q].text[:cut])}" for q in range(pid - before, pid) if q in scope.by_id]
     nxt = [f"[ctx] {scope.by_id[q].text[:cut]}" for q in range(pid + 1, pid + after + 1) if q in scope.by_id]
     return "\n".join(prev), "\n".join(nxt)

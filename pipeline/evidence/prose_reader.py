@@ -1,20 +1,5 @@
 #!/usr/bin/env python3
-"""The sentence that names the company, read from the filing's HTML by its structure (no fixed-width slices).
-
-A mention the table readers did not take is one of:
-  hidden        not on a page: inside <ix:header>, <head>, <script>, <style>, an HTML comment, a display:none or
-                visibility:hidden element, or inside a tag (an attribute value)
-  hidden text   on the page but too small to read: an element with a font size of 1pt / 1px or less (the text layer
-                that converted slide decks print under each slide picture); listed with the words around the name
-  sentence      running text: the sentence around the name, cut at sentence ends inside its own block
-                (<p>, <div>, <li>, table cell, heading)
-  table cell    a cell of a table that is not a sentence (a name, a label, a number)
-  heading or label   a block outside tables that is not a sentence
-
-Only whole blocks are read, so no tag or style text can leak into the sentence. A sentence that runs across a page
-break is joined again, and the page furniture between its halves (page number, "Table of Contents" link, a running
-header or footer printed on every page) is left out.
-"""
+"""The sentence that names the company, read from the filing's HTML by its structure (no fixed-width slices)."""
 from __future__ import annotations
 
 import bisect
@@ -62,9 +47,7 @@ def to_date(s: str):
 
 
 def named_periods(s: str, per) -> set:
-    """The period end dates a text names. "Q1 2024" is dated only when its quarter ends in the filing's period month
-    (Q1 = March, ... Q4 = December), as the same quarter of another year; any other quarter, and a second year
-    ("three months ended March 31, 2024 and 2023"), adds None: a period this rule cannot date."""
+    """The period end dates a text names."""
     import datetime as dt
     out = set()
     for q, y in QUARTER.findall(s):
@@ -80,11 +63,7 @@ def named_periods(s: str, per) -> set:
 
 
 def listed(seen: set, raw_seen: set, url: str, raw: str, kind: str, place: int, sentence: str) -> bool:
-    """Does this mention get its own row? A sentence: once per paragraph (place = where its paragraph starts; a further sentence of the
-    same paragraph is added to that paragraph's row by main()), so the same
-    words printed again in another paragraph (a 10-Q reprinting last year's text) are listed again, and the name twice in
-    one sentence is listed once. Every other kind (hidden data, a heading, a cell, a list line): once per text in a filing
-    (raw = the scan's text of the mention), as the scan has always listed them. raw_seen and seen are updated here."""
+    """Does this mention get its own row?"""
     first = (url, raw) not in raw_seen
     raw_seen.add((url, raw))
     if kind != "sentence" and not first:
@@ -100,8 +79,7 @@ SKIP_MARK = " […] "                                            # between two s
 
 
 def join_sentences(a: str, b: str, block: str) -> str:
-    """One row per paragraph: the paragraph's row a gets the next sentence b that names the company. Sentences printed
-    next to each other are joined with a space (the text stays as printed); otherwise SKIP_MARK marks the words left out."""
+    """One row per paragraph: the paragraph's row a gets the next sentence b that names the company."""
     if b in a:
         return a
     ws = lambda s_: re.sub(r"\s+", " ", s_).strip()                                   # noqa: E731
@@ -116,10 +94,7 @@ TINY_AFTER = 250                                                # words a 'hidde
 
 
 def tiny_repeat(shown: dict, url: str, x: dict, t: str, pos: int, end: int) -> bool:
-    """A 'hidden text' row (text too small to read) shows the words around its name, up to TINY_AFTER characters after it. A
-    second name in the same small text that falls inside the words the row before already shows ("Arize AI, Inc. (the
-    'Arize Acquisition')") is the same place: no row of its own. shown: (url, start of the small text) -> position of the
-    last name listed there; updated here when the row is listed."""
+    """A 'hidden text' row (text too small to read) shows the words around its name, up to TINY_AFTER characters after it."""
     if x.get("kind") != "hidden text" or not x.get("span"):
         return False
     k = (url, x["span"][0])
@@ -130,8 +105,7 @@ def tiny_repeat(shown: dict, url: str, x: dict, t: str, pos: int, end: int) -> b
     return False
 
 
-# Inline tags add no space on the page: "<B>Donald E. Stalter Jr.</B>, our" reads "Jr., our", never "Jr. , our".
-# Every other tag (p, div, td, br, li ...) ends a line or a cell, so it stands for a space.
+# Inline tags add no space on the page: "<B>Donald E.
 INLINE = re.compile(r"</?(?:b|i|u|s|em|strong|font|span|a|sup|sub|small|big|strike|ins|del|mark|abbr|ix:[a-z]+)\b[^>]*>", re.I)
 
 
@@ -158,8 +132,7 @@ class Doc:
         self._div_joins()
 
     def _elements(self, starts) -> list:
-        """(start, end) of each element whose start tag matched, up to its matching close tag. An element inside one
-        already found is part of it."""
+        """(start, end) of each element whose start tag matched, up to its matching close tag."""
         out, done = [], 0
         for m in starts:
             if m.start() < done:
@@ -187,8 +160,7 @@ class Doc:
         return a, b, clean(self.t[a:b]).strip()
 
     def _content(self, k: int, step: int, furn: set):
-        """The first text block from block k on (step +1) or back (step -1) that is not page furniture; None if none
-        within 40 blocks."""
+        """The first text block from block k on (step +1) or back (step -1) that is not page furniture; None if none within 40 blocks."""
         for _ in range(40):
             if k < 0 or k > len(self.bstart):
                 return None
@@ -200,11 +172,7 @@ class Doc:
         return None
 
     def _joins(self) -> None:
-        """Where a sentence runs on across a page break. Around each break (<hr>, page-break-before/after) the text blocks
-        that are only page furniture (empty, a page number, "Table of Contents", a running header or footer that follows
-        at least 3 breaks) are skipped; the last text before the break and the first text after it are joined when the
-        first does not end a sentence and the second carries it on (it starts in lower case, or the first ends with a
-        comma or a word like 'the', 'of', 'to', 'Mr.')."""
+        """Where a sentence runs on across a page break."""
         self.join_prev, self.join_next = {}, {}
         if len(LINE_BOX.findall(self.t)) >= 20:                 # a PDF drawn as HTML: every printed line is its own box
             prev = None
@@ -245,9 +213,7 @@ class Doc:
             self.join_next[p_[1]] = (n_[0], n_[1])
 
     def _div_joins(self) -> None:
-        """A sentence that runs on from one <div>/<p> into the next with no page break (the converter started a new block
-        mid-sentence): joined when the first block is running text (40+ characters) that does not end a sentence and the
-        next starts in lower case, and neither is a table cell."""
+        """A sentence that runs on from one <div>/<p> into the next with no page break (the converter started a new block mid-sentence): joined when the first block is running text"""
         prev = None
         for k in range(len(self.bstart) + 1):
             a, b, txt = self._seg(k)
@@ -280,8 +246,7 @@ class Doc:
         return i >= 0 and self.cells[i][2]                          # the last cell tag before the name opens a cell
 
     def block(self, pos: int) -> tuple:
-        """(text before the name, text from the name on) inside the name's own block, with the text it runs on from or
-        to across a page break (page furniture left out)."""
+        """(text before the name, text from the name on) inside the name's own block, with the text it runs on from or to across a page break (page furniture left out)."""
         i = bisect.bisect_right(self.bend, pos)
         a = self.bend[i - 1] if i else 0
         j = bisect.bisect_left(self.bstart, pos)
@@ -308,12 +273,7 @@ class Doc:
         return gt >= 0 and bool(re.fullmatch(r"[●•▪◦·○■□►➢\-–—]", html.unescape(s[gt + 1:]).replace("\xa0", " ").strip()))
 
     def named_period(self, pos: int, sent: str, period: str) -> str:
-        """The period a sentence is about, when the filing's own words say so: the sentence, the part of its paragraph
-        before it, or one of the two paragraphs just above it (a heading ends the search; the nearest text that names a
-        period decides) names exactly one period ("Q1 2024", "three months ended March 31, 2024"), earlier than the
-        filing's period and at most two years before it. A 10-Q prints last year's paragraphs again next to this year's
-        ("...profitable in Q1 2024 ..."); their sentences belong to last year's period. "" otherwise: the filing's own
-        period applies (none named, two named, or a quarter that cannot be dated against this filing)."""
+        """The period a sentence is about, when the filing's own words say so: the sentence, the part of its paragraph before it, or one of the two paragraphs just above it"""
         per = to_date(period)
         if not per or not sent:
             return ""
@@ -341,8 +301,7 @@ class Doc:
         return ""
 
     def para_start(self, pos: int) -> int:
-        """Where the paragraph that holds pos starts: its block, or, for the second half of a sentence joined across a page
-        break, the block of its first half (so the name in both halves is still one sentence)."""
+        """Where the paragraph that holds pos starts: its block, or, for the second half of a sentence joined across a page break, the block of its first half"""
         a = self.block_start(pos)
         for _ in range(40):
             if a not in self.join_prev:
@@ -422,8 +381,7 @@ def tiny_font(style: str) -> bool:
 
 
 def is_sentence(s: str) -> bool:
-    """Running text: at least six words, not mostly numbers, and either mostly lower-case words or a full stop at the
-    end with some lower-case words (a sentence that lists many names is still a sentence)."""
+    """Running text: at least six words, not mostly numbers, and either mostly lower-case words or a full stop at the end with some lower-case words"""
     words = WORD.findall(s)
     if len(words) < 6:
         return False
@@ -434,9 +392,7 @@ def is_sentence(s: str) -> bool:
     return lower >= 0.4 * len(words) or (lower >= 3 and bool(re.search(r"[.!?][\"”’)]?$", s.strip())))
 
 
-# The machine-read text layer of a scanned page reads a stamp, seal or signature as symbol salad: "r '~'{;I;// 1&Hni ~
-# COMHIHk>ttlJU191CS .._.....JO. ?Ol .. o arize on" for "Notarized online" (Bryan Garnier X-17A-5, 2023). A token (text
-# between spaces) is noise when, with its quotes, brackets and end punctuation off, it holds a symbol where printed words never do.
+# The machine-read text layer of a scanned page reads a stamp, seal or signature as symbol salad
 NOISE = re.compile(r"[{}|]"                                   # a brace or a bar
                    r"|(?<=[^\W\d_])[~<>;?!•](?=[^\W\d_])"     # ~ < > ; ? ! • between two letters ("k>t"); "p<0.05", "~$350" are text
                    r"|(?<=[\da-z])&|&(?=[\da-z])"             # & next to a digit or a small letter ("1&Hni"); "S&P", "AT&T" join capitals
@@ -447,8 +403,7 @@ GARBLE_SPAN, GARBLE_MIN = 8, 4                                # half of some 8 t
 
 
 def noise_token(tok: str):
-    """True for symbol noise, False for a word or a number, None for a token that counts neither way: marks only ("|",
-    "$", "—", "...."), and a single letter (an initial, a unit, a checkbox read as "D", a word the PDF split: "m y")."""
+    """True for symbol noise, False for a word or a number, None for a token that counts neither way: marks only ("|", "$", "—", "...."), and a single letter"""
     core = tok.lstrip("\"'“‘([").rstrip(")\"'”’].,;:!?*†‡")
     if not re.search(r"[^\W_]", tok):
         return True if NOISE_MARK.search(tok) else None
@@ -458,8 +413,7 @@ def noise_token(tok: str):
 
 
 def garble(s: str) -> int:
-    """The most noise tokens in any GARBLE_SPAN counted tokens in a row: the readable lines joined around a stamp do not
-    hide it, as a share of the whole text would."""
+    """The most noise tokens in any GARBLE_SPAN counted tokens in a row: the readable lines joined around a stamp do not hide it, as a share of the whole text would."""
     seq = [x for x in map(noise_token, s.split()) if x is not None]
     best = n = 0
     for i, x in enumerate(seq):
@@ -469,14 +423,12 @@ def garble(s: str) -> int:
 
 
 def unreadable(s: str) -> bool:
-    """Machine-read text that is not words: GARBLE_MIN noise tokens in some GARBLE_SPAN tokens in a row. A stray misread in
-    a readable line ("affirm}", "17a-5{e)(3)") is one token, never enough."""
+    """Machine-read text that is not words: GARBLE_MIN noise tokens in some GARBLE_SPAN tokens in a row."""
     return garble(s) >= GARBLE_MIN
 
 
 def pdf_kind(s: str) -> str:
-    """A PDF has no tags: the line is read as extracted. "pdf unreadable" when that text is not words (the text layer of a
-    scanned page: the printed words differ), "pdf line" for running text, else "pdf table line"."""
+    """A PDF has no tags: the line is read as extracted."""
     return "pdf unreadable" if unreadable(s) else "pdf line" if is_sentence(s) else "pdf table line"
 
 
@@ -492,9 +444,7 @@ def junk(s: str) -> str:
 
 
 def main() -> None:
-    """Rewrite out/<co>/evidence/prose_sentences.csv: each mention the table readers did not take is read again from the
-    filing at its position and given a kind (sentence / hidden / table cell / heading or label / pdf line /
-    pdf unreadable) and its whole block. The scan's own text is kept in prose_sentences_raw.csv."""
+    """Rewrite out/<co>/evidence/prose_sentences.csv: each mention the table readers did not take is read again from the filing at its position and given a kind"""
     import csv
     import shutil
     import sys

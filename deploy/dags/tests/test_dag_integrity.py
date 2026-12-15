@@ -1,6 +1,4 @@
-"""DAG integrity: both DAG files import on Airflow 3 with the docker and amazon providers, and have the shape
-deploy/INTERFACES.md fixes (task ids, dependencies, pools, trigger rules, the queue of ``evidence``, retries, the two
-backends). Skipped as a whole when Airflow 3 or a provider is not installed."""
+"""DAG integrity: both DAG files import on Airflow 3 with the docker and amazon providers, and have the shape deploy/INTERFACES.md fixes"""
 
 from __future__ import annotations
 
@@ -292,8 +290,7 @@ def test_ecs_tasks(ecs_bag):
         assert isinstance(task, EcsRunTaskOperator), task_id
         assert task.cluster == "px-cluster" and task.task_definition == "px-pipeline:3"
         assert task.launch_type == "FARGATE" and task.reattach is True
-        # never deferred, also where [operators] default_deferrable is on: execution_timeout and on_kill need the
-        # try's execute() on a worker (Airflow 3.2 does not apply execution_timeout to a deferred try)
+        # never deferred, also where [operators] default_deferrable is on: execution_timeout and on_kill need the try's execute() on a worker
         assert task.deferrable is False
         assert task.region_name == "us-east-2"
         assert task.network_configuration == {
@@ -322,8 +319,7 @@ def test_ecs_tasks(ecs_bag):
 
 
 def test_ecs_task_roles_follow_the_secrets_the_runner_reads(evidence_module, monkeypatch):
-    """A task reads the secret of the runner's TASK_SECRET (deploy/runner) and runs as the role that may read only that
-    secret; a task that reads none keeps the task definition's role. A difference would fail the task (AccessDenied)."""
+    """A task reads the secret of the runner's TASK_SECRET (deploy/runner) and runs as the role that may read only that secret"""
     monkeypatch.syspath_prepend(str(DAGS_DIR.parent / "runner"))
     from px_runner import secrets, tasks
 
@@ -497,8 +493,7 @@ def docker_context(cli, run_id=RUN_ID):
 
 
 def test_docker_task_stops_and_removes_the_containers_of_earlier_tries(evidence_module):
-    """A worker that died left its container running; the retry stops it (so its runner records the stop) and removes
-    it before it starts its own, so two copies of the task never write the same files and record."""
+    """A worker that died left its container running; the retry stops it"""
     prefix = evidence_module.container_prefix("lungpacer", "evidence", RUN_ID)
     assert prefix + "2" == f"px-lungpacer-evidence-{RUN_ID}-2"  # the container_name of try 2 (test_docker_templates_render)
     cli = FakeDockerClient([
@@ -519,9 +514,7 @@ def test_docker_task_stops_and_removes_the_containers_of_earlier_tries(evidence_
 
 
 def test_docker_task_removes_exited_containers_that_earlier_runs_left(evidence_module):
-    """A try stopped from outside (dagrun_timeout, marked failed) is killed 5 s after its SIGTERM, before it removes its
-    container, and no later try of that run comes: the company's next run removes the exited container, and leaves
-    the running ones of other runs and every container of another company alone."""
+    """A try stopped from outside (dagrun_timeout, marked failed) is killed 5 s after its SIGTERM, before it removes its container, and no later try of that run comes"""
     old = "20261110T080000Z-9f8e7d6c"
     cli = FakeDockerClient([
         (f"px-lungpacer-evidence-{old}-1", "exited"),       # stopped from outside: removed
@@ -543,9 +536,7 @@ def test_docker_task_removes_exited_containers_that_earlier_runs_left(evidence_m
 
 
 def test_docker_task_stops_its_container_before_removing_it(docker_bag, monkeypatch):
-    """On a timeout the provider's auto_remove would SIGKILL the container before on_kill, so the runner could not record
-    the stop (nor indirect upload its finished filings), and on_kill would fail on the removed container. The task
-    gives it docker stop first; on_kill afterwards finds it gone without an error of its own."""
+    """On a timeout the provider's auto_remove would SIGKILL the container before on_kill, so the runner could not record the stop"""
     from airflow.providers.docker.operators.docker import DockerOperator
     from airflow.sdk.exceptions import AirflowTaskTimeout
     from docker.errors import NotFound
@@ -706,8 +697,7 @@ def test_failure_email_errors_are_swallowed(clean_px_variables, monkeypatch):
 
 
 def test_finalize_container_failure_is_an_email_but_the_run_verdict_is_not(clean_px_variables, sent):
-    """The runner's finalize exits 0 once it has recorded a failed run (RunFailed then fails the task, no e-mail), so a
-    failed finalize container means finalize itself did not work: that one is e-mailed."""
+    """The runner's finalize exits 0 once it has recorded a failed run"""
     clean_px_variables.setenv("AIRFLOW_VAR_PX_ALERT_EMAILS", "ops@example.com")
     ti = SimpleNamespace(dag_id="company_evidence", task_id="finalize", try_number=1, log_url="x")
     px_settings.alert_on_failure(failure_context(ti=ti, exception=px_settings.RunFailed("run failed (download failed)")))
@@ -847,8 +837,7 @@ def test_intake_plans_and_queues_on_s3(intake):
 
 
 def test_a_cleared_queue_run_leaves_the_record_of_a_started_run(intake):
-    """Clearing start_run.queue_run after its run started must not reset the record to queued: the entries of the
-    tasks that finished would be lost, and finalize would fail the run."""
+    """Clearing start_run.queue_run after its run started must not reset the record to queued"""
     intake.s3.put_object(Bucket="intake-test", Key="input/lungpacer/company.json", Body=b"{}")
     (plan,) = intake.plan_runs()
     first = intake.queue_run(plan)

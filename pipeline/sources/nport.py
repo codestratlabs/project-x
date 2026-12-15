@@ -1,19 +1,5 @@
 #!/usr/bin/env python3
-"""Form N-PORT holdings of one company. N-PORT is structured XML, so no model is used and every value is the filed value.
-
-  nport.py list     [COMPANY_TERM] --dump DIR [--term T ...]   EDGAR full-text search -> DIR/manifest.csv
-  nport.py download --dump DIR                  fetches each primary_doc.xml (gzipped), resumes, ~5 requests/s
-  nport.py parse    [COMPANY_TERM] --dump DIR --out FILE.csv     one row per position that names the company
-  nport.py export-db [COMPANY_TERM] --dump DIR --db nport_team.duckdb [--config pipeline/config/<co>.json]
-                                                team database rows whose issuer name matches -> DIR/duckdb_rows.csv
-  nport.py build    [COMPANY_TERM] --dump DIR --out FILE.csv     merged, amendments applied, classified (read by the evidence steps and the findings workbook)
-The config is --config, else pipeline/config/<co>.json with <co> from a DIR named <co>_nport or from the term's words.
-list searches every name form: the term, the config "name" and company.aliases, and each --term (a filing that prints only
-"Acme Corporation" is missed by a search for "Acme Corp"); hits are merged by accession and manifest column search_terms says
-which forms found each filing. The name pattern of parse, export-db and build is the config company.name_regex, else the
-words of the term and the config "name" (never the aliases); COMPANY_TERM is optional when the config is found.
-SEC requests need a contact: SEC_USER_AGENT="your-org contact@your-domain", exported or in company-finder/.env.
-"""
+"""Form N-PORT holdings of one company."""
 import argparse, collections, csv, datetime as dt, gzip, json, os, re, ssl, sys, threading, time, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
@@ -245,8 +231,7 @@ def share_class(name: str, title: str, cat: str) -> str:
 
 
 def cmd_build(a):
-    """Team database rows first; XML rows only for filings the database does not have. A later filing of the same fund and
-    date (an amendment) replaces the earlier one."""
+    """Team database rows first; XML rows only for filings the database does not have."""
     dump = Path(a.dump)
     db_rows, xml_rows = dump / "duckdb_rows.csv", dump / "nport_rows.csv"   # export-db output / parse output; either may be absent
     if not db_rows.exists() and not xml_rows.exists():
@@ -316,8 +301,7 @@ def load_config(a) -> dict:
 
 
 def name_forms(a) -> list[str]:
-    """Every name form to search: the term, the config "name" and company.aliases, then each --term; case-insensitive
-    duplicates once."""
+    """Every name form to search: the term, the config "name" and company.aliases, then each --term; case-insensitive duplicates once."""
     cfg = load_config(a)
     forms = [a.term or "", cfg.get("name", ""), *cfg.get("company", {}).get("aliases", []), *(a.terms or [])]
     out = {}
@@ -329,10 +313,7 @@ def name_forms(a) -> list[str]:
 
 
 def name_regex(a) -> str:
-    """Company name pattern: config company.name_regex, else the term and the config "name" (not the aliases: a generic
-    alias such as "Heal, Inc." would let other issuers in as the company's own equity), each one's words with any
-    punctuation or space between them ("Get Heal, Inc." -> Get, Heal, Inc joined by \\W+, which also matches
-    'GET HEAL INC'), as alternatives."""
+    """Company name pattern: config company.name_regex, else the term and the config "name" """
     p = config_path(a)
     cfg = load_config(a)
     rx = cfg.get("company", {}).get("name_regex", "")

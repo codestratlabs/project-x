@@ -1,13 +1,5 @@
 #!/usr/bin/env python3
-"""Where each indirect mention (it / its / they / the company ...) sits in the filing: the printed page and the words to
-search for, so a link opens the filing at the pronoun, highlighted, the same way as the string-match evidence.
-
-    python pipeline/indirect/locate_mentions.py <company> <indirect out dir> [<indirect out dir> ...]
-        -> work/out/<co>/indirect_located.csv
-
-Rows kept: every trigger the model decided (decided_by = llm), and every trigger resolved to the company.
-name_in_paragraph = yes when the trigger's paragraph itself names the company: string match already has that paragraph.
-"""
+"""Where each indirect mention (it / its / they / the company ...) sits in the filing"""
 from __future__ import annotations
 
 import csv

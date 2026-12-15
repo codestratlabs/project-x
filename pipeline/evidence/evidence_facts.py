@@ -1,20 +1,5 @@
 #!/usr/bin/env python3
-"""Facts about the company from prose sentences, by rule; no model. A number is kept only with the scale word printed next
-to it ("$62 billion", "$1.2 million"), so the scale is never guessed.
-
-    python evidence_facts.py <company> "<company name>"
-
-Input:  out/<co>/evidence/prose_sentences.csv (every sentence of every filing that names the company, from evidence_tables.py)
-Output: out/<co>/evidence/facts_from_evidence.csv   one row per number: metric, value, unit as printed, date, sentence, filing
-        out/<co>/evidence/facts_review.csv          numbers whose metric or subject is not clear by rule (a person or the
-                                                    final model step decides; they are not used until then)
-
-Metric:   from words next to the number in the same sentence (valuation, revenue run-rate, revenue, funding round, debt,
-          employees, customers). None or more than one -> review.
-Subject:  the company must be the nearest company name before the number, or the sentence must have no other company name.
-Date:     a date in the same sentence ("as of June 30, 2025", "in March 2025"); without one the fact keeps the filing date
-          and says so (date_source), and the report does not place it in a year by itself.
-"""
+"""Facts about the company from prose sentences, by rule; no model."""
 from __future__ import annotations
 
 import collections
@@ -48,8 +33,7 @@ OTHER_CO = re.compile(r"\b([A-Z][\w&.\-]+(?:\s+[A-Z][\w&.\-]+){0,3}),?\s+(?:Inc|
 
 
 def date_in(s: str, pos: int) -> str:
-    """A date in the same sentence as the number (footnote numbers like ". 11 The" end a sentence); one after the number
-    first ("in its quarter ended January 2026"), else the nearest one before it."""
+    """A date in the same sentence as the number (footnote numbers like ". 11 The" end a sentence); one after the number first"""
     st = 0
     for m in re.finditer(r"(?<=[.!?])\s+(?=(?:\d{1,2}\s+)?[A-Z])", s):
         if m.end() <= pos:
@@ -86,11 +70,7 @@ def clean_gap(gap: str) -> bool:
 
 
 def subject_ok(s: str, a: int, b: int) -> bool:
-    """The company is the subject of the number:
-    - its name is at most 30 words before the number, or at most 6 words after it joined by "of/for/in/at", with no
-      other proper name and no new clause ("..., with AI products") in between; or
-    - "the company" / "it" / "its" stands between, and the nearest name before that word is the company, with no other
-      proper name in between (one sentence later at most)."""
+    """The company is the subject of the number: - its name is at most 30 words before the number, or at most 6 words after it joined by "of/for/in/at" """
     for m in NAME.finditer(s):
         if m.end() <= a:
             gap = s[m.end():a]
@@ -113,8 +93,7 @@ def subject_ok(s: str, a: int, b: int) -> bool:
 
 
 def metric_of(s: str, a: int, b: int) -> list:
-    """The metric whose word is nearest the number (within 90 characters before or 60 after). A position value of an
-    investor is never the company's valuation; a run-rate is not plain revenue. Two metrics equally near -> unclear."""
+    """The metric whose word is nearest the number (within 90 characters before or 60 after)."""
     if re.search(METRIC[0][1], s[max(0, a - 160):b + 10], re.I):
         return ["investor_position_value"]
     for m, rx in METRIC[1:]:                       # "$5 billion of equity financing": the words right after the number name it

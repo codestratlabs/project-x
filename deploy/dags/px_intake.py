@@ -1,34 +1,4 @@
-"""Intake decision for the company_intake DAG: which companies get a new company_evidence run.
-
-Standard library only, so it is tested without Airflow (deploy/dags/tests/test_px_intake.py):
-
-- ``decide()`` is the decision itself: a pure function, no I/O.
-- The S3 helpers at the bottom take a boto3 S3 client; the DAG passes the client of its S3Hook, the tests a moto one.
-
-Rules (deploy/INTERFACES.md, section DAGs), for each ``input/<co>/company.json``:
-
-1. Never start a run while the company's latest record is ``queued`` or ``running`` and younger than
-   ``px_stale_hours`` ("active"). A record's age is the time since its last change (the latest of ``created_at``,
-   ``started_at``, ``ended_at`` and the task times), so a long run that keeps finishing tasks stays active. A run that
-   Airflow still reports as queued or running (``alive_run_ids``) is active at any age, so a run waiting behind
-   ``max_active_runs`` is never doubled.
-2. Start when the company has no run record ("new").
-3. Start when the input ETag differs from the latest record's ``input_etag`` ("changed").
-4. Start when the latest successful run ended more than ``px_refresh_days`` ago ("refresh"). Only the latest record
-   is read, so a failed latest run counts for this rule only once it ended more than ``px_refresh_days`` ago (the
-   last success, if any, is older still). A failing company is therefore retried once per refresh interval, never
-   every 15 minutes.
-5. A ``queued`` or ``running`` record older than ``px_stale_hours`` (and not alive in Airflow) is a run that died
-   before ``finalize``; its reason to run still holds, so a new run starts ("stale"). The exception is a ``running``
-   record whose tasks 1-7 all succeeded or were skipped: the workbook is published and only ``finalize`` failed (it
-   sent its own e-mail), so the run counts as succeeded for rules 3 and 4.
-
-A record that cannot be read or has a status outside the contract is left alone (skip, logged by the DAG): the
-intake cannot tell whether that run is active.
-
-``run_id`` = ``<UTC time YYYYMMDDTHHMMSSZ>-<first 8 characters of the input ETag>``. Two runs planned in one call
-never share a run id (Airflow run ids are unique per DAG): a clash moves the later one's time on by one second.
-"""
+"""Intake decision for the company_intake DAG: which companies get a new company_evidence run."""
 
 from __future__ import annotations
 
@@ -39,10 +9,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-# A company key is the folder name under input/ and becomes part of S3 keys, local paths and container names. Both
-# patterns are the task runner's own argument checks (deploy/runner/px_runner/__main__.py), so the intake never starts
-# a run whose every task the runner would refuse; the run id pattern is narrower (no ':' or '+'). They are also the
-# company_evidence Params' patterns (JSON Schema: no \Z, so callers here use fullmatch).
+# A company key is the folder name under input/ and becomes part of S3 keys, local paths and container names.
 COMPANY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$")
 # A run id becomes part of S3 keys and is the Airflow run id of company_evidence.
 RUN_ID_RE = re.compile(r"^(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9_.-]{0,199}$")
@@ -191,16 +158,7 @@ def decide(
     stale_hours: float,
     alive_run_ids: Collection[str] = (),
 ) -> list[Decision]:
-    """One decision per input company, sorted by company (see the module docstring for the rules).
-
-    :param inputs: company -> ETag of ``input/<co>/company.json`` (quoted or not).
-    :param latest_records: company -> its latest run record (dict), None (no run), or an ``UnreadableRecord``.
-        A company missing here has no run.
-    :param now: the planning time; it also becomes ``created_at`` and the time in ``run_id``.
-    :param refresh_days: ``px_refresh_days``.
-    :param stale_hours: ``px_stale_hours``.
-    :param alive_run_ids: run ids that Airflow reports as queued or running in company_evidence.
-    """
+    """One decision per input company, sorted by company (see the module docstring for the rules)."""
     now = to_utc(now)
     refresh = timedelta(days=float(refresh_days))
     stale = timedelta(hours=float(stale_hours))
@@ -263,8 +221,7 @@ def decide(
                 continue
         note = ""
         if status == RUNNING and pipeline_done(record):
-            # tasks 1-7 finished and the workbook is published, but finalize never recorded it (finalize failed and
-            # e-mailed): the run counts as succeeded rather than as a dead run to start again
+            # tasks 1-7 finished and the workbook is published, but finalize never recorded it (finalize failed and e-mailed)
             status, note = SUCCEEDED, "; its finalize did not record this (clear finalize in Airflow)"
 
         if normalize_etag(record.get("input_etag")) != etag:
@@ -336,10 +293,7 @@ def latest_run_id(objects: Iterable[tuple[str, datetime | None]]) -> str | None:
 
 
 def read_latest_records(s3: Any, bucket: str, companies: Iterable[str]) -> dict[str, Any]:
-    """company -> latest run record (dict), None (no record), or ``UnreadableRecord`` (JSON that cannot be used).
-
-    S3 errors are not caught: the task fails and Airflow retries it.
-    """
+    """company -> latest run record (dict), None (no record), or ``UnreadableRecord`` (JSON that cannot be used)."""
     out: dict[str, Any] = {}
     paginator = s3.get_paginator("list_objects_v2")
     for company in companies:
@@ -383,12 +337,7 @@ def put_record(s3: Any, bucket: str, record: Mapping[str, Any], **extra: Any) ->
 
 
 def create_record(s3: Any, bucket: str, record: Mapping[str, Any]) -> bool:
-    """Write a new run record to ``runs/<co>/<run_id>.json``: True when written, False when that record exists already.
-
-    An S3 conditional write (``If-None-Match: *``), so the intake's ``queue_run`` cleared and run again never replaces
-    the record of a run that has started: its tasks' entries would be lost, and finalize would count them as not run.
-    Any other S3 error is raised.
-    """
+    """Write a new run record to ``runs/<co>/<run_id>.json``: True when written, False when that record exists already."""
     try:
         put_record(s3, bucket, record, IfNoneMatch="*")
     except Exception as exc:  # botocore's ClientError; this module needs no botocore import

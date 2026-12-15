@@ -1,11 +1,4 @@
-"""Link text that lands on its own row (evidence/fragments.py, evidence/locate.py), for rows whose first text is printed
-elsewhere too. Cases cut from real filings: a SunTrust Bank signature block in PPL's credit agreements (10-K
-0000922224-18-000023, exhibits 10(f)4, 10(g)4, 10(h)4: "By:" and "Name:" are printed by every signer, and each exhibit is
-a file of its own), and Acuity Brands' DEF 14A 0001144215-24-000112 (Workiva draws every run of text as a box of its own,
-and prints the same sentence twice; the first copy breaks its line after "$64").
-
-    python pipeline/tests/test_links.py
-"""
+"""Link text that lands on its own row (evidence/fragments.py, evidence/locate.py), for rows whose first text is printed elsewhere too."""
 import ast
 import re
 import sys
@@ -58,9 +51,7 @@ check("the row below: its other cell is inside the signature above, so the signa
       ol(pg, row_of(sig, ["Name:", "Arize Agumadu"]), "Name:"), ("range", "/s/ Arize Agumadu", "Name:"))
 check("the first signer's row is the first 'By:': kept", ol(pg, row_of(sig, ["By:", "/s/ John Smith"]), "By:"), ("keep", "", ""))
 
-# 2. the same signature block printed twice: nothing in the second copy's row is printed only there. A text printed once
-#    just above starts a range when no other "By:" lies between; else the link opens the filing without a search (never
-#    at the first copy)
+# 2. the same signature block printed twice: nothing in the second copy's row is printed only there.
 def second_by(h):
     m = list(re.finditer(r"<tr><td>By:</td><td>/s/ Arize Agumadu</td></tr>", h))[1]
     return ("row", m.start(), m.end())
@@ -73,8 +64,7 @@ back = (block("PPL ELECTRIC UTILITIES CORPORATION", "John Smith", "Treasurer") +
         + block("SUNTRUST BANK", "Arize Agumadu", "Director") * 2)
 check("signature printed twice in a row: the second copy's row is a plain link", ol(FR.Page(back), second_by(back), "By:"), ("plain", "", ""))
 
-# 3. Workiva's drawn pages: each line is a box and each run of text in it a box of its own (position: var(--position),
-#    --position: absolute set on the page). A browser finds no text that runs over two boxes.
+# 3.
 def line(*runs):
     return ('<div style="line-height: 8.2pt; position: var(--position); top: 1pt;">'
             + "".join(f'<span style="font-size: 8.2pt; left: {k}pt; position: var(--position); white-space: pre;">{r}</span>' for k, r in enumerate(runs))
@@ -105,8 +95,7 @@ check("a box placed relative stays in its line", pg.count("alpha beta,"), 1)
 check("a box placed absolute is a block of its own", (pg.count("beta, gamma"), pg.count("gamma delta"), pg.count("gamma")), (0, 0, 1))
 check("var(--position) set to static is no box", FR.boxes('<div style="--position: static"><span style="position: var(--position)">x</span></div>'), [])
 
-# 4. locate.py places a row in its own file. NRUC's 10-Q 0000070502-18-000004 holds exhibits 10.1 and 10.2; the signature
-#    rows of 10.2 were looked for in 10.1, so their links were never checked and kept the first cell, "By:"
+# 4. locate.py places a row in its own file.
 src = (HERE / "evidence" / "locate.py").read_text(encoding="utf-8")
 ns = {}
 for node in ast.parse(src).body:

@@ -1,8 +1,4 @@
-"""Sentences across page breaks, text too small to read, and paragraphs placed in tables. The HTML is cut from real
-filings (TELA Bio S-1 0001104659-20-076043, Roivant 8-K 0001193125-21-284927, TELA DEF 14A 0001104659-20-050364).
-
-    python pipeline/tests/test_prose.py
-"""
+"""Sentences across page breaks, text too small to read, and paragraphs placed in tables."""
 import re
 import sys
 from pathlib import Path
@@ -47,8 +43,7 @@ VPAGE = ('<div><span>the CFTC is appealing the decision in </span><span style="f
 check("page break: after 'v.'", mention(VPAGE, "KalshiEx")["sentence"],
       "the CFTC is appealing the decision in KalshiEx LLC v. Commodity Futures Trading Commission, and the CFTC may succeed.")
 
-# 1c. A PDF drawn as HTML, one box per printed line (SS&C earnings release, Oct 2026): a sentence over two lines is one
-# sentence; a bullet line stays its own item; a mark placed apart from its text ("◦", "Rolled") is apart
+# 1c.
 LINE = lambda top, txt: f'<div style="line-height:11pt;position:absolute;top:{top}pt;width:612pt"><font style="left:117pt;position:absolute">{txt}</font></div>'
 LINES = "".join([LINE(10 + i, "filler line.") for i in range(20)]) + LINE(340, "requirements. Surveillance signed 9 new clients, including 2 cross-sells and strategic") \
     + LINE(354, "wins with Kalshi and Kraken, while also achieving 51 upsells. AxiomSL added 1 new") + LINE(368, "client.") \

@@ -1,9 +1,4 @@
-"""Secrets from AWS Secrets Manager, and redaction of anything that looks like one.
-
-A task reads only the secret it needs (tasks.TASK_SECRET) and hands it to the pipeline subprocess as an environment
-variable. Values are never printed, logged or written to S3: every line the runner prints or records passes redact(),
-and error messages here name the secret id, never its value.
-"""
+"""Secrets from AWS Secrets Manager, and redaction of anything that looks like one."""
 from __future__ import annotations
 
 import json
@@ -35,14 +30,12 @@ def fetch(client, secret_id: str, name: str) -> str:
     return value
 
 
-# Every pattern runs in linear time on any line: redact() sees every line a script prints, and a pattern that
-# backtracks over a long run of word characters (a hex blob in an exception message) would stall the task.
+# Every pattern runs in linear time on any line: redact() sees every line a script prints, and a pattern that backtracks over a long run of word characters
 _PATTERNS = [
     (re.compile(r"sk-[A-Za-z0-9][A-Za-z0-9_-]{15,}"), MASK),                          # OpenRouter / OpenAI style keys
     (re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"), MASK),                               # AWS access key ids
     (re.compile(r"(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]{8,}"), r"\1" + MASK),            # Authorization: Bearer ...
-    # KEY=value, "key": "value": the name is a whole run of word characters and '-' holding the keyword, tried only
-    # where such a run starts and taken whole (++), never backtracked into
+    # KEY=value, "key": "value": the name is a whole run of word characters and '-' holding the keyword, tried only where such a run starts and taken whole
     (re.compile(r"(?i)(?<![\w-])((?=[\w-]*?(?:api[_-]?key|secret|token|password|passwd|user[_-]?agent))[\w-]++"
                 r"[\"']?\s*[:=]\s*[\"']?)[^\s\"',;]{8,}"), r"\1" + MASK),
     (re.compile(r"[\w.+-]{1,64}@[\w-]++(?:\.[\w-]++)+"), MASK),        # e-mail (the SEC user agent has one)

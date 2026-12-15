@@ -1,12 +1,4 @@
-"""Checks of deploy/iam/ and of the input-file example in deploy/README.md.
-
-    python -m pip install pytest boto3 "moto[iam,s3]"
-    python -m pytest deploy/iam -q
-
-No AWS account is used: moto stands in for IAM and S3, with fake credentials and fake ARNs. moto checks a policy's
-actions and resources, not its conditions (s3:prefix, s3:ResourceAccount), so the conditions are checked on the
-policy text.
-"""
+"""Checks of deploy/iam/ and of the input-file example in deploy/README.md."""
 from __future__ import annotations
 
 import ast
@@ -56,9 +48,7 @@ PLACEHOLDERS = {
 }
 POLICIES = ("task-role-policy.json", "task-secret-sec-policy.json", "task-secret-llm-policy.json",
             "intake-role-policy.json")
-# The task roles (deploy/README.md section 5): every one has the task policy; download's adds the SEC user agent, the
-# role of finder and indirect the model key. Backend ecs runs each task as its role; on docker the px workers' role
-# has all three policies.
+# The task roles (deploy/README.md section 5): every one has the task policy; download's adds the SEC user agent, the role of finder and indirect the model key.
 ROLES = {"px-task": ("task-role-policy.json",),
          "px-task-sec": ("task-role-policy.json", "task-secret-sec-policy.json"),
          "px-task-llm": ("task-role-policy.json", "task-secret-llm-policy.json")}
@@ -244,8 +234,7 @@ def test_role_decisions(name, allowed, denied):
 
 
 def test_each_task_role_reads_only_its_tasks_secret():
-    """ARCHITECTURE's access model: only task 2 reads the SEC user agent, only tasks 3 and 6 the model key; every task
-    role has the same S3 access (not limited per company: deploy/iam/README.md)."""
+    """ARCHITECTURE's access model: only task 2 reads the SEC user agent, only tasks 3 and 6 the model key; every task role has the same S3 access"""
     secret_of_task = {"download": SEC_ARN, "finder": LLM_ARN, "indirect": LLM_ARN}
     for task, role in ROLE_OF_TASK.items():
         policies = [filled(name) for name in ROLES[role]]
@@ -318,8 +307,7 @@ def test_task_wrapper_s3_calls_with_task_policy(tmp_path):
     s3.put_object(**b, Key=f"intermediate/lungpacer/{RUN}/evidence/evidence_rows.csv", Body=b"a,b\n")
     s3.put_object(**b, Key=f"reports/lungpacer/{RUN}/Lungpacer_Medical_findings.xlsx", Body=b"x")
     s3.put_object(**b, Key="reports/lungpacer/latest/Lungpacer_Medical_findings.xlsx", Body=b"x")
-    # publish replaces latest/ with delete_objects, which AWS authorizes per key as s3:DeleteObject; moto checks that
-    # call against the bucket ARN instead, so the same permission is exercised here with delete_object.
+    # publish replaces latest/ with delete_objects, which AWS authorizes per key as s3:DeleteObject
     s3.delete_object(**b, Key="reports/lungpacer/latest/Lungpacer_findings.xlsx")
     s3.delete_object(**b, Key=f"intermediate/lungpacer/{RUN}/evidence/evidence_rows.csv")   # an earlier attempt's file
     record = json.loads(s3.get_object(**b, Key=f"runs/lungpacer/{RUN}.json")["Body"].read())

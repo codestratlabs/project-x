@@ -347,6 +347,8 @@ added from the company's Form D notices (issuer name, address, place of incorpor
   "legal_name": "Lungpacer Medical, Inc.",
   "description": "Health care company (Form D industry group: Other Health Care) based in Exton, Pennsylvania and incorporated in British Columbia, Canada; earlier based in Burnaby, British Columbia. AeroPace is one of its names; \"Aeropace\" as a misspelling of \"aerospace\" in other filings is not this company.",
   "cik": "0001708893",
+  "ein": "472999913",
+  "uei": "EM2BL19AALM8",
   "match": "LUNGPACER",
   "name_regex": "lungpacer",
   "aliases": [

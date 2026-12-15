@@ -1,9 +1,4 @@
-"""Matching configuration.
-
-Nothing company-specific lives here: these are generic linguistic defaults
-(legal suffixes, generic stop words, case policies).  Every field can be
-overridden with a JSON file passed via ``--config`` / ``Config.from_file``.
-"""
+"""Matching configuration."""
 from __future__ import annotations
 
 import hashlib
@@ -14,9 +9,7 @@ from typing import Any
 
 DATA_DIR = Path(__file__).parent / "data"
 
-# Generic legal-form suffixes.  Stripped from the END of names to create the
-# "core" variant (e.g. "Infosys Limited" -> "Infosys").  Compared on
-# normalised lower-case tokens, so "Ltd." / "LTD" / "ltd" are all "ltd".
+# Generic legal-form suffixes.
 DEFAULT_LEGAL_SUFFIXES = [
     "ltd", "limited", "pvt", "private", "inc", "incorporated", "corp",
     "corporation", "llc", "llp", "lp", "plc", "ag", "sa", "nv", "bv", "gmbh",
@@ -24,29 +17,24 @@ DEFAULT_LEGAL_SUFFIXES = [
     "ab", "asa", "oyj", "as", "kgaa", "na", "pllc", "lllp", "pbc", "fsb", "ulc",
 ]
 
-# Suffixes stripped only when at least two meaningful tokens remain
-# ("Goldman Sachs Group" -> "Goldman Sachs", but "Alphabet Holdings" is kept).
+# Suffixes stripped only when at least two meaningful tokens remain ("Goldman Sachs Group" -> "Goldman Sachs", but "Alphabet Holdings" is kept).
 DEFAULT_SECONDARY_SUFFIXES = ["holdings", "holding", "group"]
 
-# Legal suffixes that may follow a matched name in the text and get absorbed
-# into the reported span ("Reliance Industries Ltd." -> one mention).
+# Legal suffixes that may follow a matched name in the text and get absorbed into the reported span ("Reliance Industries Ltd." -> one mention).
 DEFAULT_EXTENSION_SUFFIXES = [
     "ltd", "limited", "pvt", "private", "inc", "incorporated", "corp",
     "corporation", "llc", "llp", "plc", "ag", "sa", "nv", "bv", "gmbh", "se",
     "spa", "pte", "pty", "bhd", "lp", "na", "pllc", "lllp", "pbc", "co",
 ]
 
-# Stock-exchange prefixes: a ticker right after one of these ("(NYSE: C)",
-# "Nasdaq: AAPL") is unambiguous, so even 1-2 letter tickers are matched there.
+# Stock-exchange prefixes: a ticker right after one of these ("(NYSE: C)", "Nasdaq: AAPL") is unambiguous, so even 1-2 letter tickers are matched there.
 DEFAULT_EXCHANGE_PREFIXES = [
     "NYSE", "NASDAQ", "NYSE American", "NYSE Arca", "NYSE MKT", "NasdaqGS",
     "NasdaqGM", "NasdaqCM", "OTC", "OTCQX", "OTCQB", "OTC Pink", "Cboe", "BATS",
     "TSX", "LSE", "NSE", "BSE",
 ]
 
-# Words that, right after a matched name, indicate a *different* but related
-# legal entity ("Acme Buyer Holdings, LLC", "Acme Intermediate Holdings II").
-# Such mentions are kept but flagged with a note and a lower score.
+# Words that, right after a matched name, indicate a *different* but related legal entity ("Acme Buyer Holdings, LLC", "Acme Intermediate Holdings II").
 DEFAULT_ENTITY_WORDS = [
     "holdings", "holding", "intermediate", "parent", "topco", "midco", "holdco",
     "bidco", "opco", "newco", "buyer", "acquisition", "acquisitions", "acquiror",
@@ -54,9 +42,7 @@ DEFAULT_ENTITY_WORDS = [
     "group",
 ]
 
-# Generic words that must never be an alias on their own.  An alias made only
-# of these words (plus connectors / legal suffixes) is rejected, except when it
-# is a company's full core name or an explicit multi-word alias (logged).
+# Generic words that must never be an alias on their own.
 DEFAULT_STOP_WORDS = [
     "capital", "holdings", "holding", "group", "growth", "first", "bank",
     "banks", "banking", "finance", "financial", "finserv", "industries",
@@ -76,15 +62,10 @@ DEFAULT_STOP_WORDS = [
     "america", "world", "universal", "ltd", "limited", "inc", "company",
 ]
 
-# Connector words ignored when judging whether an alias is "all generic" and
-# allowed to be lower-case inside capitalised names ("Bank of India").
+# Connector words ignored when judging whether an alias is "all generic" and allowed to be lower-case inside capitalised names ("Bank of India").
 DEFAULT_CONNECTORS = ["of", "and", "the", "for", "de", "la", "du", "von", "van"]
 
-# Capitalised words that may stand right before a company name without being
-# part of a longer organisation name: articles, prepositions, pronouns and
-# sentence starters ("The Outreach Corp ...", "From Acme Inc ..."). Any other
-# Title-case word directly before a match makes the match the tail of a
-# longer name (see ``drop_name_tail_matches``).
+# Capitalised words that may stand right before a company name without being part of a longer organisation name: articles, prepositions, pronouns and sentence starters
 DEFAULT_NAME_TAIL_SKIP_WORDS = [
     "a", "an", "the", "this", "that", "these", "those", "our", "its", "their",
     "his", "her", "my", "your", "we", "us", "it", "they", "at", "by", "for", "from",
@@ -117,51 +98,34 @@ class Config:
     # Explicit case-sensitive aliases / tickers may be shorter (e.g. "3M").
     min_case_sensitive_alias_length: int = 2
 
-    # Single-word aliases found in the common-words list must match with a
-    # capital first letter.  Policy: "common_words" | "all" | "none".
+    # Single-word aliases found in the common-words list must match with a capital first letter.
     single_word_case_policy: str = "common_words"
     common_words_file: str = str(DATA_DIR / "common_words.txt")
     extra_common_words: list[str] = field(default_factory=list)
-    # Treat all-caps aliases/tickers up to this many letters as case-sensitive
-    # even if not listed in case_sensitive_aliases (0 disables).
+    # Treat all-caps aliases/tickers up to this many letters as case-sensitive even if not listed in case_sensitive_aliases (0 disables).
     auto_case_sensitive_acronym_max_len: int = 5
-    # Score given to an ambiguous common-word alias matched at a sentence start
-    # or in an ALL-CAPS run (where capitalisation carries no signal).
+    # Score given to an ambiguous common-word alias matched at a sentence start or in an ALL-CAPS run (where capitalisation carries no signal).
     ambiguous_weak_context_score: float = 60.0
 
-    # Multi-word aliases made only of common English words ("Home Depot",
-    # "General Motors", "Capital One") need every word capitalised:
-    # "capitalised" (default) | "none".
+    # Multi-word aliases made only of common English words ("Home Depot", "General Motors", "Capital One") need every word capitalised: "capitalised" (default) | "none".
     multi_word_common_case_policy: str = "capitalised"
-    # A capitalised ambiguous single word followed by another capitalised common
-    # word ("Our Target Market") is scored like a sentence start.
+    # A capitalised ambiguous single word followed by another capitalised common word ("Our Target Market") is scored like a sentence start.
     title_case_weak_context: bool = True
 
-    # Tickers: free-standing (exact case) only if at least this long and not a
-    # common word; always matched right after an exchange prefix.
+    # Tickers: free-standing (exact case) only if at least this long and not a common word; always matched right after an exchange prefix.
     free_ticker_min_length: int = 3
     exchange_prefixes: list[str] = field(default_factory=lambda: list(DEFAULT_EXCHANGE_PREFIXES))
 
     # Similar-name handling (private companies): flag "<name> Holdings II, LLC".
     entity_words: list[str] = field(default_factory=lambda: list(DEFAULT_ENTITY_WORDS))
     longer_entity_score: float = 85.0
-    # A match directly preceded (one space, same line) by another Title-case
-    # word is the tail of a longer organisation name ("A Work of Faith Community
-    # Outreach Corp", "Cancer Center Outreach Corporation") and is dropped,
-    # unless one of the company's own names contains that word pair. Not dropped,
-    # only hinted (extras["name_tail"], shown to --llm-disambiguate) when layout
-    # can explain it: a wider gap, PDF text (lines joined), a heading run-in
-    # ("Application Software Databricks, Inc."), or a bare name after one word
-    # ("Microsoft Databricks"). Dropped matches go to <out>_dropped.csv.
-    # Off by default: the rule also drops real run-ins ("Preferred Stock Databricks, Inc."), so it only
-    # hints the longer name to --llm-disambiguate. Set it true in a --config file to drop by rule.
+    # A match directly preceded (one space, same line) by another Title-case word is the tail of a longer organisation name
     drop_name_tail_matches: bool = False
     name_tail_skip_words: list[str] = field(default_factory=lambda: list(DEFAULT_NAME_TAIL_SKIP_WORDS))
     # pick up document-local short names: Foo Bar, LLC ("Foo") -> later "Foo" matches
     defined_terms: bool = True
 
-    # Global phrases that suppress any company match fully inside them
-    # (e.g. "Reserve Bank of India" so it never yields "Bank of India").
+    # Global phrases that suppress any company match fully inside them (e.g. "Reserve Bank of India" so it never yields "Bank of India").
     block_phrases: list[str] = field(default_factory=list)
 
     # Generate "JP Morgan" from "J.P. Morgan", "JP Morgan" from "JPMorgan" etc.
@@ -176,9 +140,7 @@ class Config:
     fuzzy_min_length: int = 5
     fuzzy_max_ngram: int = 6
 
-    # Optional OpenRouter pass for company references that are not names
-    # (for example a filing-defined "the Company" or an unambiguous pronoun).
-    # Off by default — no network calls unless enabled via --llm / config.
+    # Optional OpenRouter pass for company references that are not names (for example a filing-defined "the Company" or an unambiguous pronoun).
     llm_references: bool = False
     llm_model: str = "openai/gpt-4.1"
     llm_chunk_chars: int = 10000
@@ -196,30 +158,19 @@ class Config:
     # Filer "the Company" definition hits are suppressed unless this is set.
     include_filer_self_ref_definitions: bool = False
 
-    # Common-word disambiguation pass (off by default -- no network calls
-    # unless enabled via --llm-disambiguate / config). Checks every matched
-    # mention (using the company's `description` when one is on file, name
-    # + excerpt alone otherwise); decides whether the match is genuinely
-    # that company or an ordinary use of the same word/substring. Calls are
-    # prompt-batched (see disambiguate.py).
+    # Common-word disambiguation pass (off by default -- no network calls unless enabled via --llm-disambiguate / config).
     llm_disambiguate_common_words: bool = False
     llm_disambiguate_timeout_seconds: int = 90
-    # Prompt-batching: this many candidate mentions packed into one call
-    # (one JSON array back), not a provider-side async Batch API.
+    # Prompt-batching: this many candidate mentions packed into one call (one JSON array back), not a provider-side async Batch API.
     llm_disambiguate_batch_size: int = 6
-    # Concurrent disambiguation calls (threads) and retries per call on a
-    # transient provider error (HTTP 429/5xx, timeout, malformed output).
+    # Concurrent disambiguation calls (threads) and retries per call on a transient provider error (HTTP 429/5xx, timeout, malformed output).
     llm_disambiguate_workers: int = 6
     llm_disambiguate_retries: int = 4
     # Client-side pacing: max requests per minute across all threads (0 = off).
-    # OpenRouter caps new accounts at 20 RPM per model; stay just under it.
     llm_disambiguate_max_rpm: int = 18
-    # A "yes" below this confidence is treated as "no" (dropped) -- see
-    # disambiguate.py's module docstring for why this is a supplementary
-    # safety net, not the primary defense.
+    # A "yes" below this confidence is treated as "no" (dropped) -- see disambiguate.py's module docstring for why this is a supplementary safety net, not the primary defense.
     llm_disambiguate_min_confidence: int = 50
-    # Exit 0 even when provider/transport errors left mentions unverified
-    # (--allow-unverified). Default False: the CLI writes the output, then exits 3.
+    # Exit 0 even when provider/transport errors left mentions unverified (--allow-unverified).
     llm_disambiguate_allow_unverified: bool = False
 
     # Snippet

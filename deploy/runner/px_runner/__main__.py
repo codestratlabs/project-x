@@ -1,11 +1,4 @@
-"""python -m px_runner <task> --company <co> --run-id <run_id>
-
-<task>: aliases download finder records evidence indirect publish finalize (deploy/INTERFACES.md). Settings come
-from the environment (PX_BUCKET, AWS_REGION, PX_SECRET_SEC, PX_SECRET_LLM, PX_LOCAL_ROOT, PX_REPO, PX_PYTHON,
-PX_WORKERS, PX_NPORT_DB). Exit code 0: the task succeeded or was skipped; for finalize, the run's status
-(succeeded or failed) is recorded. Non-zero: the task failed; for finalize, finalize itself failed (the company_evidence
-DAG marks a failed run's DAG run failed from the task states, not from this exit code).
-"""
+"""python -m px_runner <task> --company <co> --run-id <run_id>"""
 from __future__ import annotations
 
 import argparse

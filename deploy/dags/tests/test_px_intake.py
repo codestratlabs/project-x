@@ -262,8 +262,7 @@ def test_run_id_pattern():
 
 
 def test_names_the_intake_accepts_are_names_the_runner_accepts(monkeypatch):
-    """Every company and run id the intake (and the company_evidence Params) let through gets past the runner's
-    argument check: otherwise every task of the run, finalize too, would stop before writing the record."""
+    """Every company and run id the intake (and the company_evidence Params) let through gets past the runner's argument check"""
     pytest.importorskip("boto3", reason="the runner needs boto3")
     import signal
     import sys
@@ -420,8 +419,7 @@ def test_put_record_writes_json_at_the_contract_key(s3):
 
 
 def test_create_record_never_replaces_a_record(s3):
-    """The intake's queued record is a conditional write: run again (a cleared queue_run), it leaves the record of a
-    run that has started as it is."""
+    """The intake's queued record is a conditional write: run again (a cleared queue_run), it leaves the record of a run that has started as it is."""
     queued = px_intake.queued_record(only(run({"lungpacer": ETAG}, {})).to_plan())
     key = px_intake.record_key("lungpacer", queued["run_id"])
     assert px_intake.create_record(s3, "test-bucket", queued) is True

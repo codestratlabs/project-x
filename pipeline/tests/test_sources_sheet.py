@@ -1,7 +1,4 @@
-"""pipeline/sources_sheet.py: the Sources sheet of the findings workbook (main S1-S6 and government #1-53).
-
-    python pipeline/tests/test_sources_sheet.py      (offline: a small workbook and canned run files)
-"""
+"""pipeline/sources_sheet.py: the Sources sheet of the findings workbook (main S1-S6 and government #1-53)."""
 import csv
 import json
 import os

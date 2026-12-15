@@ -1,25 +1,5 @@
 #!/usr/bin/env python3
-"""The expected workbook for the end-to-end comparison: the main branch's pipeline code, run on this machine (no
-container, no S3, no model call) from the same filings and reference data as the end-to-end run, with the language-model
-outputs of an earlier run (company-finder's kept and dropped mentions, the indirect step's answers).
-
-    python deploy/e2e/build_expected.py --out DIR                       # model outputs of the local run in work/
-    python deploy/e2e/build_expected.py --out DIR --from-run RUN_ID     # model outputs of an end-to-end run (moto)
-
---from-run reads the moto server of that run, which run_e2e.py keeps only with --keep-moto (stop it afterwards with
-run_e2e.py --steps stop).
-
-DIR/repo is `git archive <ref> pipeline tools company-finder` (the committed code, nothing else); DIR/data a copy of the
-filings and reference data (run_e2e.py's sources); DIR/finder and DIR/work/out/<co>/indirect the model outputs. Then,
-with the pipeline's own Python and the PX_* folders pointing into DIR:
-
-    pipeline/run_company.py lungpacer --cik ... --name "<legal name>" --dest DIR/books --workers N   (no --indirect)
-    pipeline/indirect/locate_mentions.py lungpacer DIR/work/out/lungpacer/indirect
-    pipeline/findings_excel.py lungpacer "<legal name>" DIR/books
-
--> DIR/books/<Name>_findings.xlsx. No secret is in the environment of these scripts, and DIR/repo has no .env, so a model
-call cannot happen (it would fail). The checkout and the original data are only read.
-"""
+"""The expected workbook for the end-to-end comparison: the main branch's pipeline code, run on this machine"""
 from __future__ import annotations
 
 import argparse
@@ -46,8 +26,7 @@ def copy(src: Path, dst: Path) -> None:
 
 
 def from_s3(port: int, host: str, prefix: str, dest: Path) -> int:
-    """Every object under prefix to dest/<rest of the key>, checked as s3sync.Bucket.download_dir checks it: nothing
-    is written outside dest (moto has no authentication, so any local process could have written the keys)."""
+    """Every object under prefix to dest/<rest of the key>, checked as s3sync.Bucket.download_dir checks it: nothing is written outside dest"""
     s3 = e2e.aws("s3", port, host)
     jobs = []
     for key in e2e.listing(s3, prefix):

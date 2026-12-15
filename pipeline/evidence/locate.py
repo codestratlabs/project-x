@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Where to look in the filing for each verified row: the page (counted from the filing's own page breaks, or the PDF
-page) and the exact text to search for (Ctrl+F) - a number as printed in that row, unique enough to land on it.
-
-    python locate.py <company>      -> out/<co>/evidence/locator.csv  (id, page, search_text, where)
-"""
+"""Where to look in the filing for each verified row: the page (counted from the filing's own page breaks, or the PDF page) and the exact text to search for"""
 from __future__ import annotations
 
 import collections
@@ -75,9 +71,7 @@ NAME = re.compile(json.loads(px.config_path(co).read_text(encoding="utf-8"))["co
 
 
 def prefix_of(raw: str, needle: str) -> str:
-    """The text printed just before the search text in the same cell, so a link lands on this row even when the number
-    appears elsewhere in the filing. Only the same cell: a browser matches a prefix only inside the block that holds the
-    text, so the end of the cell before would make the link fail."""
+    """The text printed just before the search text in the same cell, so a link lands on this row even when the number appears elsewhere in the filing."""
     cells = [c.strip() for c in raw.split("|")]
     for c in cells:
         if needle and needle in c:
@@ -97,8 +91,7 @@ def link_of(r: dict) -> dict:
 
 
 def name_candidates(text: str) -> list:
-    """Words around the company name as printed, longest first. The word that holds the name is kept whole: a name inside a
-    longer word ('GalaxyPlusFundHorizon3FeederFund577LLCMember') is never split by added spaces."""
+    """Words around the company name as printed, longest first."""
     m = NAME.search(text)
     if not m:
         return [text[:40]]
@@ -124,8 +117,7 @@ VBLOCK = re.compile(r"<(?:/?(?:p|div|tr|td|th|li|h[1-6]|table|center|section|blo
 
 
 def blocks_of(t: str) -> list:
-    """The text of each block a browser shows (paragraph, table cell, line), hidden XBRL data left out. A link highlights
-    its text only when the text is printed inside one of these blocks."""
+    """The text of each block a browser shows (paragraph, table cell, line), hidden XBRL data left out."""
     out = []
     for part in VBLOCK.sub("\x00", HIDDEN.sub(" ", t)).split("\x00"):
         s = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", part)).replace("\xa0", " ").replace("\u200b", "")).strip()
@@ -150,9 +142,7 @@ def tblocks(cache: dict, t: str) -> list:
 
 
 def pick(cache: dict, t: str, tries: list, by_name: list = ()):
-    """EC-36/EC-38: the link chosen on the page. tries = [(html position, number as printed)], tried in order; by_name =
-    [(html position, printed name)] when no number lands. (directive, verdict) of the first that lands on the row, else
-    the best one found (verdict says so), else None."""
+    """EC-36/EC-38: the link chosen on the page. tries = [(html position, number as printed)], tried in order; by_name = [(html position, printed name)] when no number lands."""
     B, best = tblocks(cache, t), None
     for pos, num in tries:
         tg = textlink.target(B, pos, num, NAME) if num else None
@@ -188,9 +178,7 @@ if ONLY:
 
 
 def own_html(url: str, paths: list, by_url: dict):
-    """The HTML file a row was read from (its url). Its position, table row and sentence are in that file, not in the
-    accession's first one (an exhibit's signature block is not in the 10-Q). The accession's first HTML file when no
-    manifest names the url; None when the row's own file is not HTML."""
+    """The HTML file a row was read from (its url)."""
     p = by_url.get(url)
     if p is None or not p.exists():
         return next((x for x in paths if x.suffix.lower() in (".htm", ".html")), None)
@@ -233,8 +221,7 @@ for n, (acc, items) in enumerate(sorted(need.items())):
                         if m:
                             res.update(page=page_at(t, br, m.start()), search_text=txt(m[1] or m[2] or ""), where="schedule of investments row (iXBRL)")
                             res.update(link_of(FR.own_link(page_of(p), ("pos", m.start()), res["search_text"], res.get("prefix", ""))))
-                            # EC-38: the row's tagged amounts at their own places in the page (fair value, cost, principal,
-                            # then the rest), each tried as the link's number
+                            # EC-38: the row's tagged amounts at their own places in the page (fair value, cost, principal, then the rest), each tried as the link's number
                             tags = [(x.start(), x[1], txt(x[2])) for x in re.finditer(
                                 rf'<ix:nonFraction(?=[^>]*contextRef="{re.escape(e["table"])}")[^>]*name="([^"]*)"[^>]*>(.*?)</ix:nonFraction>', t, re.S)]
                             rank = lambda nm: next((k for k, w in enumerate(("FairValue", "AtCost", "Principal")) if w in nm), 3)   # noqa: E731
@@ -261,9 +248,7 @@ for n, (acc, items) in enumerate(sorted(need.items())):
                         if own:
                             res.update(link_of(FR.own_link(page_of(p), own, res["search_text"], cell_prefix(e["raw"], res.get("prefix", ""), res["search_text"]))))
                         if vals and re.fullmatch(r"[\d,.]+", st or ""):
-                            # EC-36: the link is chosen on the page itself: the shortest prefix/text/suffix whose first place
-                            # in the page (the place a browser scrolls to) is this row's number
-                            # the row's amounts first (as printed, equal to a value of the row), then the search number
+                            # EC-36: the link is chosen on the page itself: the shortest prefix/text/suffix whose first place in the page
                             amts = sorted({c.strip(" ()$") for c in re.findall(r"\(?\$?\s*\d[\d,]*(?:\.\d+)?\s*\)?", e["raw"])
                                            if re.sub(r"[^\d.]", "", c) and any(abs(abs(x) - float(re.sub(r"[^\d.]", "", c))) < 0.6 for x in vals)
                                            and re.sub(r"[^\d.]", "", c).count(".") <= 1}, key=lambda a: (-len(a), a))   # longest first; equal length in a fixed order, so every run picks the same link
@@ -281,8 +266,7 @@ for n, (acc, items) in enumerate(sorted(need.items())):
                             else:
                                 res.update(directive_check="row's number not found as a word after the row: link by the cell rule, not checked")
                         if res.get("directive_check") != "lands on the row" and e["method"] in ("table", "text layout"):
-                            # EC-38: a row without an amount, or whose amount did not land: every number printed in the row's
-                            # cells after the name (longest first), then the printed name
+                            # EC-38: a row without an amount, or whose amount did not land: every number printed in the row's cells after the name (longest first), then the printed name
                             cells = [c.strip() for c in flat.split("|")][1:] if "|" in flat else []
                             nums = sorted({c.strip(" ()$") for x in cells for c in re.findall(r"\(?\$?\d[\d,]*(?:\.\d+)?\)?", x)
                                            if not re.fullmatch(r"\(\d{1,2}\)", c) and not re.search(r"\d/\d", x)}, key=lambda a: (-len(a), a))

@@ -2,7 +2,8 @@
 
 Cited evidence about private companies, built from public records: SEC filings that mention the company, Form N-PORT,
 Form D and DOL Form 5500. Every number comes from code (string match, table rules, structured records), not from a model.
-A language model is used in one place only: to decide who "it", "its", "they" or "the company" refers to (indirect mentions).
+A language model is used to decide who "it", "its", "they" or "the company" refers to (indirect mentions) and, in the
+string-match evidence, whether a printed name is the company.
 
 The output for a company is one workbook, `<Name>_findings.xlsx`: All evidence, Indirect mentions, Indirect test,
 About, Holdings (filings), N-PORT holdings, Form D offerings, DOL 401(k). Every row has the value as written in the
@@ -22,6 +23,7 @@ company-finder/                 finds mentions of a company in filings (string m
 pipeline/
   paths.py                      every folder the pipeline reads or writes (environment variables, see below)
   config/<company>.json         everything company-specific (name regex, aliases, CIK, split, 401(k) plan ...)
+  string_match.py               string-match evidence from the company card: download -> match -> model check -> workbook
   run_company.py                one command per company: records -> evidence -> prepare -> indirect -> workbook
   sources/nport.py              Form N-PORT: list, download, parse, build nport_holdings.csv
   sources/records.py            N-PORT price marks, DOL Form 5500 rows, Form D offerings
@@ -73,6 +75,33 @@ Data is never in this repo. Folders are set in `pipeline/paths.py` and can be mo
    lists them in `<folder>_dropped.csv`).
 4. **Everything else.** `pipeline/run_company.py <company> --cik ... --name "..." --dest <folder> [--indirect]`:
    records -> evidence (no model) -> prepare -> indirect (only with `--indirect`, costs money) -> workbook.
+
+## String-match evidence (one command, from the company card)
+
+`pipeline/string_match.py` lists every printed mention of the company in its SEC filings, one row per paragraph, each
+checked by a language model:
+
+```
+python pipeline/string_match.py <company> --card <company card.xlsx> --dest <folder>
+```
+
+1. **Card.** Reads the company card workbook: every name of the company and of its group entities is searched; every fact
+   of the card is the model's context.
+2. **Form D and N-PORT.** Both come from the team database (`pipeline/sources/formd_db.py`: `PX_FORMD_DSN`, or AWS SSM
+   with the AWS CLI), never from SEC. When the database does not answer, the run goes on and `summary.json` says so.
+3. **Download.** EDGAR full-text search for every searched name, once a day per list of names (`--download` forces it,
+   `--no-download` skips it).
+4. **String match.** Whole words, any case; text that is not printed in the filing is left out. One row per paragraph
+   inside a filing.
+5. **Model.** Answers yes, no or unsure for every row, 20 rows per call. The model alone decides; no rule drops a row.
+   Answers are kept in `<PX_WORK>/out/<company>/string_match/`, so a repeat run pays only for new rows (a changed card,
+   prompt or Form D data asks every row again). The card and the instructions are marked for the provider's prompt cache,
+   so the calls of a run after the first read them at a tenth of the input price.
+6. **Workbook.** `<Name>_string_match.xlsx`: Evidence (yes), LLM unsure or no (with the reason), Form D, N-PORT and the
+   card's own sheets; a summary with counts, tokens and cost beside it.
+
+`--aliases-only` prints the names that are searched; `--scan-only` counts the rows without calling the model. Needs
+`OPENROUTER_API_KEY` and `SEC_USER_AGENT`.
 
 ## Setup
 

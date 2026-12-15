@@ -1,18 +1,5 @@
 #!/usr/bin/env python3
-"""Stand-in Form D database, for when the team's formd.duckdb is not available. Same four tables as the team's
-database (companies, filings, related_persons, offerings); pipeline/sources/records.py reads companies and filings, filled from Form D XML notices only.
-
-    export SEC_USER_AGENT="your-org contact@your-domain"
-    python tools/build_formd_db.py databricks                       # CIK from pipeline/config/databricks.json
-    python tools/build_formd_db.py databricks --xml-dir dumps/databricks/D --out /tmp/formd.duckdb [--no-fetch]
-
-* The company's own D and D/A notices are listed from its EDGAR filing index (data.sec.gov submissions); any not already in
-  --xml-dir are downloaded there (raw primary_doc.xml). Filing date and file number come from that index.
-* Other issuers' notices found in --xml-dir (an SPV whose Form D names the company) are added as their own companies, with
-  category 'fund' when the notice says "Pooled Investment Fund", so they can be told apart as SPVs.
-* An amendment restates its offering: offerings and company totals use the latest notice of each file number.
-Never overwrites an existing database unless --force.
-"""
+"""Stand-in Form D database, for when the team's formd.duckdb is not available."""
 import argparse
 import re
 import xml.etree.ElementTree as ET

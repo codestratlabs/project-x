@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""Sort parsed rows by what proves them. N-PORT can confirm or flag a row; it never sets a value or a unit.
-
-    A  tag         read from an iXBRL tag in the filing
-    A  N-PORT      value (and shares where printed) equal a Form N-PORT row of the same date
-    B  stated      column header and unit printed, no second source
-    C  review      no unit printed and no second source, per-share value out of range, or differs from N-PORT
-"""
+"""Sort parsed rows by what proves them."""
 import collections, csv, datetime as dt, json, re, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # pipeline/: paths.py, pages.py
@@ -96,9 +90,7 @@ for r in P:
             else:
                 tier = "B stated"
     out.append({**r, "tier": tier, "why": why})
-# the name pattern also matches look-alikes ("Horizon3 Investment Management LLP" for Horizon3 AI): a filing where company-finder dropped
-# every mention as another organisation is set aside, and so is a filing where it kept no mention at all (finder_verdicts.py); the
-# reason shown comes from the rows' own text where they agree on one
+# the name pattern also matches look-alikes ("Horizon3 Investment Management LLP" for Horizon3 AI)
 sys.path.insert(0, str(HERE))
 from finder_verdicts import lookalikes, precise, unmatched        # noqa: E402
 _dumps = px.DUMPS
@@ -109,7 +101,6 @@ _prose = list(csv.DictReader(open(ev / "prose_sentences.csv", encoding="utf-8"))
 _accs = {r["accession"] for r in out} | {p["accession"] for p in _prose}
 LOOK.update({a: w for a, w in unmatched(_folders, _accs).items() if a not in LOOK})
 # the reason as the rows the workbook lists show it ("summ arize": a word split in the text; "Arize®": another company's trademark).
-# A mention inside hidden XBRL data is not listed, so it has no say
 _texts = collections.defaultdict(list)
 for _a, _t in [(r["accession"], r["raw"]) for r in out] + [(p["accession"], p["sentence"]) for p in _prose if p.get("kind") != "hidden"]:
     _texts[_a].append(_t)
@@ -139,8 +130,7 @@ for r in out:
     other = sorted({d_ for val_, d_ in by_shares.get(round(q_), []) if abs(val_ - v_) <= tol and d_ != r["report_date"]})
     if other:
         r["tier"], r["why"] = "C review", "same shares and value as an N-PORT row of another date (" + ", ".join(other[:3]) + "): the date may be wrong"
-# two readings of the row (by column position, and right-aligned with the header) must agree; a row read only one way
-# must have a single amount, so there is nothing to mix up. N-PORT stands in for the second reading of shares and value.
+# two readings of the row (by column position, and right-aligned with the header) must agree
 def amounts_in(raw: str, name: str) -> int:
     cells = [c.strip() for c in raw.split("|")]
     return sum(1 for c in cells if c != name.strip() and re.fullmatch(r"[-−–]?\(?\$?\s*\(?\s*\d[\d,]*(?:\.\d+)?\s*\)?", c) and not re.fullmatch(r"\d{1,2}", c))

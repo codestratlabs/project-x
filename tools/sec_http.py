@@ -1,7 +1,4 @@
-"""Shared SEC access for the tools in this folder: User-Agent from the environment, at most 5 requests/s, retries.
-
-SEC asks every client to name itself:  export SEC_USER_AGENT="your-org contact@your-domain"
-"""
+"""Shared SEC access for the tools in this folder: User-Agent from the environment, at most 5 requests/s, retries."""
 import json
 import os
 import threading

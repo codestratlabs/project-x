@@ -1,9 +1,4 @@
-"""The source registry: registry/sources.json (or the file in env PX_SOURCES) read in one place, so moving it to a database
-later changes only this module.
-
-    from registry import load, dataset, source
-    sec = dataset("sec", "filings")      # the dataset's settings: search_url, file_url, skip_forms, unique_key, refresh ...
-"""
+"""The source registry: registry/sources.json (or the file in env PX_SOURCES) read in one place, so moving it to a database later changes only this module."""
 from __future__ import annotations
 
 import json

@@ -1,40 +1,5 @@
 #!/usr/bin/env python3
-"""Local end-to-end run of the company evidence pipeline on Lungpacer (deploy/e2e/README.md).
-
-The pipeline image runs each task in a fresh container, in the order of the company_evidence DAG, against a local
-moto server that stands in for S3 and Secrets Manager. Then the run record, every S3 key of deploy/INTERFACES.md and
-the workbook are checked; the workbook against one built from the same filings with the main branch's code.
-
-    python deploy/e2e/run_e2e.py --work DIR --expected EXPECTED.xlsx            # every step
-    python deploy/e2e/run_e2e.py --work DIR --expected EXPECTED.xlsx --keep-moto
-    python deploy/e2e/run_e2e.py --work DIR --steps build,run,check,compare --run-id RUN_ID --from-task evidence
-    python deploy/e2e/run_e2e.py --work DIR --steps stop                          # stop a kept moto server
-
-Steps (--steps, always done in this order):
-  build    docker build -f deploy/image/Dockerfile -t IMAGE <repository root>
-  moto     moto_server on 127.0.0.1:5055 (--moto-host, --port; CORS off), which containers reach at
-           http://host.docker.internal:PORT
-  seed     bucket company-reports-data: input/lungpacer/company.json, raw/lungpacer/sec/ (the local dump) and
-           reference/ (Form D, DOL, N-PORT); no secret
-  run      plan a run as company_intake does (deploy/dags/px_intake.py: decision, run id, queued record), then one
-           `docker run --rm IMAGE <task> --company lungpacer --run-id RUN_ID` per task: aliases, finder, records,
-           evidence, indirect, publish, finalize. download is not run (no SEC traffic): it is recorded as skipped.
-           finder and indirect read the model key: it goes into moto (px/openrouter-api-key, from
-           company-finder/.env) right before each of those two containers starts and is deleted as soon as it ends
-  check    the run record (every task succeeded, download skipped here, model cost), every S3 key of the contract,
-           no secret left in moto, and no secret value in any S3 object, any log or the image
-  compare  the workbook in reports/lungpacer/ against EXPECTED (compare_workbooks.py)
-  stop     stop the moto server this script started
-
-moto has no authentication: whoever reaches its port can read what it holds. So it listens on one address (never a
-wildcard), and an invocation that started or used it stops it when it ends (after the last step, a failure, an
-exception, Ctrl-C, SIGTERM or SIGHUP), with its data, unless --keep-moto is given: then it keeps the data (no secret)
-for a later invocation, to continue a run (--run-id, --from-task) or for build_expected.py --from-run.
-
-The finder and indirect tasks call OpenRouter for real (Lungpacer: well under 1 USD). SEC_USER_AGENT never goes into
-moto. Secret values are never printed or written to a file; check reads both from company-finder/.env only to look
-for them in what the run wrote.
-"""
+"""Local end-to-end run of the company evidence pipeline on Lungpacer (deploy/e2e/README.md)."""
 from __future__ import annotations
 
 import argparse
@@ -152,8 +117,7 @@ def local_files(folder: Path) -> list[tuple[str, Path]]:
 
 
 def read_env_secrets(path: Path, names=tuple(SECRET_IDS)) -> dict[str, str]:
-    """The values of names (default SEC_USER_AGENT and OPENROUTER_API_KEY) from KEY=value lines (quotes stripped, as
-    the pipeline reads them). The values are returned to the caller only: never printed, logged or written."""
+    """The values of names (default SEC_USER_AGENT and OPENROUTER_API_KEY) from KEY=value lines (quotes stripped, as the pipeline reads them)."""
     if not path.is_file():
         fail(f"{path} not found (--env)")
     out: dict[str, str] = {}
@@ -220,8 +184,7 @@ def pid_alive(pid: int) -> bool:
 
 
 def our_moto(a) -> tuple[int, int] | None:
-    """(pid, port) of the moto server this script started for --work, while it runs. The pid must still be a
-    moto_server process, so a pid the system has given to another process since is never signalled."""
+    """(pid, port) of the moto server this script started for --work, while it runs."""
     try:
         pid, port = (int(x) for x in (a.work / "moto.pid").read_text().split()[:2])
     except (OSError, ValueError):
@@ -251,9 +214,7 @@ def step_moto(a) -> None:
         fail(f"{exe} not found: run this script with the Python of a venv that has deploy/e2e/requirements.txt")
     tmp = a.work / "moto_tmp"                        # moto spools large objects to temporary files: keep them here
     tmp.mkdir(exist_ok=True)
-    # no secret of this shell reaches moto. CORS off stops cross-origin reads by web pages, not a page that rebinds its
-    # own host name to 127.0.0.1 (moto answers any Host header), nor local processes or containers: the model key is
-    # in moto only while finder or indirect runs (secret_in_moto)
+    # no secret of this shell reaches moto.
     env = {k: v for k, v in os.environ.items() if k not in SECRET_IDS}
     env.update(TMPDIR=str(tmp), MOTO_DISABLE_GLOBAL_CORS="true")
     with open(a.work / "logs" / "moto.log", "ab") as log:
@@ -293,8 +254,7 @@ def step_stop(a) -> None:
 
 
 def delete_secrets(sm, ids) -> bool:
-    """Delete these secrets from moto at once, without a recovery window (a missing one is fine). False when one
-    could not be deleted."""
+    """Delete these secrets from moto at once, without a recovery window (a missing one is fine)."""
     done = True
     for sid in ids:
         try:
@@ -309,9 +269,7 @@ def delete_secrets(sm, ids) -> bool:
 
 @contextlib.contextmanager
 def secret_in_moto(a, sm, task: str):
-    """The secret task reads (the runner's tasks.TASK_SECRET), in moto only while the task's container runs: read from
-    the env file and stored right before, deleted right after, also when the task fails or the script is
-    interrupted. A task that reads no secret gets none."""
+    """The secret task reads (the runner's tasks.TASK_SECRET), in moto only while the task's container runs"""
     from px_runner import tasks
     name = tasks.TASK_SECRET.get(task)
     if not name:
@@ -347,8 +305,7 @@ def check_run_secrets(a) -> None:
 
 # ---------------------------------------------------------------------- seed
 def company_json(src: dict) -> bytes:
-    """The pipeline config plus run_indirect and the finder's look-alike inputs company.legal_name and
-    company.description, taken from the companies file the current workbook's finder run used."""
+    """The pipeline config plus run_indirect and the finder's look-alike inputs company.legal_name and company.description"""
     cfg = json.loads(src["config"].read_text(encoding="utf-8"))
     company = dict(cfg.get("company") or {})
     cik = re.sub(r"\D", "", str(company.get("cik") or ""))
@@ -378,8 +335,7 @@ def upload_files(s3, pairs: list[tuple[str, Path]], threads: int = 8) -> tuple[i
 
 
 def step_seed(a, s3) -> None:
-    """The input file, the raw filings and the reference data. No secret: run stores the model key only while a task
-    that reads it runs."""
+    """The input file, the raw filings and the reference data."""
     src = a.sources
     say(f"== seed s3://{BUCKET} (copies; the originals are only read)")
     missing = [f"{k}: {p}" for k, p in src.items() if k != "env" and not p.exists()]
@@ -466,8 +422,7 @@ def container_cmd(a, task: str, run_id: str) -> tuple[str, list[str]]:
 
 
 def run_container(a, task: str, run_id: str, log_path: Path) -> tuple[int, float]:
-    """One task in a fresh container; output to the log file and (all of it, or with --quiet the runner's own
-    lines) to the console. Returns (exit code, seconds including the container's start and stop)."""
+    """One task in a fresh container; output to the log file and (all of it, or with --quiet the runner's own lines) to the console."""
     name, cmd = container_cmd(a, task, run_id)
     say("$ " + " ".join(cmd))
     t0 = time.monotonic()
@@ -559,8 +514,7 @@ def secret_needles(src: dict) -> list[bytes]:
 
 
 def scan_image(image: str, needles: list[bytes]) -> tuple[int, int, list[str]]:
-    """Every regular file of the image (docker export of a created, never started container) and its metadata.
-    Returns (files, bytes, paths that hold a secret value)."""
+    """Every regular file of the image (docker export of a created, never started container) and its metadata."""
     hits, files, size = [], 0, 0
     meta = subprocess.run(["docker", "image", "inspect", image], capture_output=True, check=True).stdout
     meta += subprocess.run(["docker", "history", "--no-trunc", image], capture_output=True, check=True).stdout
@@ -742,8 +696,7 @@ def _interrupted(signum, frame):
 
 
 def end_moto(a) -> None:
-    """The end of an invocation that started or used moto, however it ends: moto is stopped unless --keep-moto. Signals
-    are ignored from here on, so a second Ctrl-C cannot leave it running."""
+    """The end of an invocation that started or used moto, however it ends: moto is stopped unless --keep-moto."""
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, signal.SIG_IGN)
     running = our_moto(a)
@@ -788,8 +741,7 @@ def run_steps(a, steps: list[str]) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0],
-                                 formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__.split("\n\n", 1)[1])
+    ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--work", type=Path, default=Path(tempfile.gettempdir()) / "px-e2e",
                     help="scratch folder: logs, the seeded company.json, run records and workbooks (default: %(default)s)")
     ap.add_argument("--steps", default="build,moto,seed,run,check,compare", help="comma-separated, from: " + ",".join(STEPS))

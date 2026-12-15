@@ -1,16 +1,5 @@
 #!/usr/bin/env python3
-"""Structured records of one company, read by rule (no model, no value typed by hand):
-
-  N-PORT price marks   work/inputs/<co>/data/nport_price_monthly.csv   median price per share per month across funds (the
-                       evidence steps use it to check a holding's per-share value)
-  DOL Form 5500        work/inputs/<co>/data/dol_form5500.csv          plan participants (+ plan_participants.csv, dol_5500_sch_h.csv)
-  Form D offerings     work/out/<co>/formd_offerings.csv               the company's own Form D notices, latest filing per offering
-                       work/out/<co>/formd_filings.csv                 every Form D filing (the earlier versions of each offering too)
-
-    python pipeline/sources/records.py <company> --cik <10-digit CIK> [--formd-db FILE] [--employee-dir DIR]
-
-Each source the company does not have is reported and skipped.
-"""
+"""Structured records of one company, read by rule (no model, no value typed by hand)"""
 from __future__ import annotations
 
 import argparse
@@ -87,9 +76,7 @@ def form5500(emp: Path, cfg: dict, out: Path) -> dict:
     n1 = write(out, "dol_form5500.csv", ["FORM_PLAN_YEAR_BEGIN_DATE", "SPONS_DFE_PN", "TOT_ACT_PARTCP_BOY_CNT", "TOT_ACTIVE_PARTCP_CNT", "PLAN_NAME", "ACK_ID"],
                [[r["FORM_PLAN_YEAR_BEGIN_DATE"], r["SPONS_DFE_PN"], r["TOT_ACT_PARTCP_BOY_CNT"], r["TOT_ACTIVE_PARTCP_CNT"], r.get("PLAN_NAME", ""), r.get("ACK_ID", "")]
                 for k, r in sorted(latest.items())])
-    # the 401(k) plan only (config k401_plan; a company's other plans, e.g. 501 health and welfare, are not its 401(k)), one row per plan
-    # year and sponsor EIN: the full Form 5500 when the plan filed one, else the short form 5500-SF that small plans file; the
-    # latest filing of the year. The sponsor as filed (name, EIN) and the filing's ACK_ID are kept to look the filing up.
+    # the 401(k) plan only (config k401_plan; a company's other plans, e.g. 501 health and welfare, are not its 401(k)), one row per plan year and sponsor EIN
     pp = {}
     for k, r in latest.items():
         if r["SPONS_DFE_PN"] == cfg["k401_plan"] and k[0].isdigit():       # a row with no plan year cannot be placed in a year
@@ -122,8 +109,7 @@ def form5500(emp: Path, cfg: dict, out: Path) -> dict:
 
 # ------------------------------------------------------------------ Form D offerings
 def formd_offerings(db_path: Path, cik: str, out_csv: Path) -> dict:
-    """The company's Form D filings from the Form D database (tools/build_formd_db.py). An amendment restates the whole
-    offering: the latest filing of each offering (file number, else accession) is kept."""
+    """The company's Form D filings from the Form D database (tools/build_formd_db.py)."""
     import duckdb
 
     db = duckdb.connect(str(db_path), read_only=True)

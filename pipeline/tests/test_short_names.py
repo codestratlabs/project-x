@@ -1,7 +1,4 @@
-"""tools/download_filings.short_names: the short name a filer defines for the company, learned from its own text.
-
-    python pipeline/tests/test_short_names.py      (no network: only the text reader is tested)
-"""
+"""tools/download_filings.short_names: the short name a filer defines for the company, learned from its own text."""
 import sys
 from pathlib import Path
 

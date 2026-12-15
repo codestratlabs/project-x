@@ -1,18 +1,5 @@
 #!/usr/bin/env python3
-"""The "Sources" sheet of the findings workbook: every source of both pipelines in one list, what each found for the
-company and where the results are.
-
-    python pipeline/sources_sheet.py <company> <Name>_findings.xlsx
-
-  Main pipeline   S1-S6 of the team's source sheet: SEC filings, Form D, N-PORT, DOL Form 5500 (rows counted in the
-                  workbook's own sheets) and the --gov-sources datasets (DOL, USAspending, SBIR, SEC IAPD, USCIS: counted
-                  from <PX_WORK>/out/<company>/govsources/summary.json; their records are files, not sheets).
-  Government      #1-53 (govportal/sources.json, the websites behind each), from the last govportal run's files in
-                  <PX_WORK>/out/<company>/govportal/ (websites.csv, records.csv, set_aside.csv).
-
-Only reads those files and replaces the "Sources" sheet (placed after "About"); every other sheet stays as it is.
-run_company.py runs it last; run it again by hand when govportal added its sheets later (after --gov-timeout).
-"""
+"""The "Sources" sheet of the findings workbook: every source of both pipelines in one list, what each found for the company and where the results are."""
 from __future__ import annotations
 
 import csv

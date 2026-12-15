@@ -1,18 +1,4 @@
-"""Line up one dump folder's filings with their company-finder mentions, for the indirect step.
-
-For a dump folder such as `databricks` (or `databricks_ncsr`):
-  * reads dumps/<folder>_manifest.csv (form, date, filer of every downloaded filing),
-  * reads the finder's <folder>_mentions.csv (kept mentions after its false-positive check; one file for all the
-    folder's filings, the `document` column says which filing each mention is in),
-  * for every filing that has mentions, copies (or links) the filing to work/prepared/pdfs/ and writes
-      work/prepared/companies/<folder>__<form>__<accession>__<doc>_mentions.csv        only that filing's mentions
-      work/prepared/companies/<folder>__<form>__<accession>__<doc>_mentions.meta.json  form, date, filer, sec url ...
-    The filer is the company that submitted the filing (usually NOT the listed company).
-Filings without mentions are listed and skipped. The dumps and the finder output are only read.
-
-Usage:
-  python pipeline/prepare_filings.py databricks [--link] [--dry-run]
-"""
+"""Line up one dump folder's filings with their company-finder mentions, for the indirect step."""
 from __future__ import annotations
 
 import argparse

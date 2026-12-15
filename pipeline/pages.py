@@ -20,8 +20,7 @@ FOOT = re.compile(r"(?:^|\s)(?:page\s+)?[-–—]?\s*((?-i:[A-Z]{1,2}\s?-\s?)?\d
 ROMAN = r"(?=[ivx])x{0,3}(?:ix|iv|v?i{0,3})"                     # front-matter page numbers, lower case: i, ii, iv, x ...
 ROMAN_END = re.compile(rf"(?:^|[.;:!?)|]\s*)({ROMAN})$")          # "... Proxy Statement | ii", "... the end. iv"
 NUM_FIRST = re.compile(rf"(?:^|\s)(\d{{1,4}}|{ROMAN})\s*\|\s*[A-Z][^|]{{3,100}}$")   # "8 | Notice of Annual Meeting ..."
-# a running footer written at the start of the page's HTML (PDF-converted reports), parts split by "|", then the number:
-# "Annual Report 2025 | Corporate governance 116", "Advisory vote | Corporate governance and compensation | Compensation 234"
+# a running footer written at the start of the page's HTML (PDF-converted reports), parts split by "|", then the number
 HEAD = re.compile(r"^[A-Z][^|\d]{1,60}?(?:\s(?:19|20)\d\d)?(?:\s*\|\s*[^|\d]{2,80}?){1,4}\s+(\d{1,4})\b")
 
 
@@ -37,10 +36,7 @@ def _in_tag(t: str, pos: int) -> bool:
 
 
 def breaks_of(t: str) -> list:
-    """Where the filing's pages end, from the page-break marks, with two corrections:
-    - a page-break-after on a short element ('<p style="page-break-after: always">252</p>') ends the page after that
-      element: the number printed inside it is the number of the page before the break, not of the next page;
-    - marks with nothing printed between them (a rule under the footer, then the next page's box) are one page end."""
+    """Where the filing's pages end, from the page-break marks, with two corrections: - a page-break-after on a short element"""
     out = []
     for m in BREAK.finditer(t):
         pos = m.start()
@@ -61,9 +57,7 @@ def breaks_of(t: str) -> list:
 
 
 def page_at(t: str, breaks: list, pos: int) -> str:
-    """The page number printed on the page the row is on: at its foot ("- 13 -", "F-12", "Proxy Statement | 7",
-    "8 | Notice of ...", "ii") or in a running footer written at the start of the page; if none is printed, the page
-    counted from the filing's page breaks, marked as counted. Data in the hidden XBRL block is on no page."""
+    """The page number printed on the page the row is on: at its foot"""
     if any(a <= pos < b for a, b in _hidden(t)):
         return "hidden XBRL data, not on a page"
     if len(breaks) < 3:

@@ -173,8 +173,7 @@ def test_failed_script_records_the_last_40_lines_without_secrets(aws, settings, 
         assert FAKE_UA not in text and FAKE_KEY not in text and "fake.contact@example.com" not in text
     assert "User-Agent: [redacted]" in entry["error"] and "line 1\n" in printed      # all output is streamed
     assert f"raw/{CO}/sec/manifest.csv" not in keys(s3)                 # nothing uploaded after a failure
-    # finalize records the verdict and exits 0 (the DAG fails a failed run from its task states): a non-zero finalize
-    # means only that finalize itself did not work
+    # finalize records the verdict and exits 0 (the DAG fails a failed run from its task states): a non-zero finalize means only that finalize itself did not work
     assert run_task("finalize", settings, aws) == 0 and record(s3)["status"] == "failed"
 
 
@@ -276,8 +275,7 @@ STEM = "0000000042-26-000002_b"                  # the filing the fake prepare_f
 
 
 def test_indirect_failed_model_calls_fail_the_task_and_a_retry_runs_them_again(aws, settings, pipeline):
-    """indirect_mentions.py exits 0 when its model calls fail (credit limit, 401, 5xx): the task must still fail. Each
-    retry runs the filing again, and the cost of every attempt's answers stays in the record."""
+    """indirect_mentions.py exits 0 when its model calls fail (credit limit, 401, 5xx): the task must still fail."""
     s3, _ = aws
     seed(s3)
     run_tasks(PIPELINE[:5], settings, aws)
@@ -351,9 +349,7 @@ def test_indirect_runs_a_filing_again_when_its_results_are_incomplete(aws, setti
 
 
 def run_all_from_mentions(args, env):
-    """run_all.py whose answers say which mentions file they were made from, as the real answers depend on it (the
-    mentions decide the pronouns sent to the model); like run_all.py, it skips a filing that has a run file. Its run
-    files are the same each time (the real ones hold their start time): each is still a model run paid for."""
+    """run_all.py whose answers say which mentions file they were made from, as the real answers depend on it (the mentions decide the pronouns sent to the model)"""
     out, done = Path(args[1]), {}
     for meta in sorted((Path(env["PX_WORK"]) / "prepared" / "companies").glob("*.meta.json")):
         stem = Path(json.loads(meta.read_text())["document"]).stem
@@ -370,8 +366,7 @@ def run_all_from_mentions(args, env):
 
 
 def test_indirect_runs_a_filing_again_when_its_prepared_mentions_changed(aws, settings, pipeline):
-    """finder cleared with its downstream tasks after the input changed: a filing that is still prepared can have other
-    mentions now, so the answers made from the earlier ones must not be kept (nor reach the Indirect mentions sheet)."""
+    """finder cleared with its downstream tasks after the input changed"""
     s3, _ = aws
     seed(s3)
     pipeline.fail["pipeline/indirect/run_all.py"] = run_all_from_mentions
@@ -400,9 +395,7 @@ class Killed(BaseException):
 
 
 def test_indirect_upload_cut_short_never_keeps_answers_of_two_attempts(aws, settings, pipeline, monkeypatch):
-    """A stop starts the upload of what finished, and the stop timeout's SIGKILL can cut it short. The CSV files go up
-    before the run file, so the earlier attempt's run file (with failed calls) stays beside them in S3, and the retry
-    runs the filing again instead of publishing the earlier attempt's triggers."""
+    """A stop starts the upload of what finished, and the stop timeout's SIGKILL can cut it short."""
     s3, _ = aws
     seed(s3)
     run_tasks(PIPELINE[:5], settings, aws)
@@ -446,8 +439,7 @@ def test_indirect_upload_cut_short_never_keeps_answers_of_two_attempts(aws, sett
 
 
 class DeletesRefused:
-    """The S3 client, except that DeleteObjects answers as S3 does for keys the role may not delete: HTTP 200, every
-    key under Errors, nothing deleted (boto3 raises nothing; moto refuses the whole call instead)."""
+    """The S3 client, except that DeleteObjects answers as S3 does for keys the role may not delete: HTTP 200, every key under Errors, nothing deleted"""
 
     def __init__(self, s3):
         self.s3 = s3
@@ -460,8 +452,7 @@ class DeletesRefused:
 
 
 def test_a_task_fails_when_s3_refuses_to_delete_an_earlier_attempts_files(aws, settings, pipeline):
-    """A task role without s3:DeleteObject on intermediate/ (one made from an older policy): the earlier attempt's
-    filing would stay prepared, so the task fails with the reason instead of succeeding."""
+    """A task role without s3:DeleteObject on intermediate/ (one made from an older policy)"""
     s3, sm = aws
     seed(s3)
     run_tasks(PIPELINE[:5], settings, aws)
@@ -474,8 +465,7 @@ def test_a_task_fails_when_s3_refuses_to_delete_an_earlier_attempts_files(aws, s
 
 
 def test_a_rerun_task_leaves_no_files_of_an_earlier_attempt(aws, settings, pipeline):
-    """Cleared with its downstream tasks (say the input changed), each task's folders hold only what its latest attempt
-    wrote, so a filing that is no longer prepared gets no model call and reaches no sheet."""
+    """Cleared with its downstream tasks (say the input changed), each task's folders hold only what its latest attempt wrote"""
     s3, _ = aws
     seed(s3)
     run_tasks(PIPELINE, settings, aws)

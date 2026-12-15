@@ -1,12 +1,4 @@
-"""Second reader for schedule tables, used by evidence_tables.py for rows the first reader holds back for their layout.
-
-evidence_tables.py reads every row first. It asks this module only for rows it holds back because of their layout
-(a continuation page with no header, a header printed over two rows, value columns by date, numbers a column off their
-header), and for a second reading of each date (a schedule heading counts only up to the next statement or notes
-heading, and never when dated after the filing). It keeps evidence_tables.py's rules: amounts keep
-their sign (a minus or an opening bracket), a bare bracketed number such as (83) goes to review, and a "$" printed in
-the table is no unit (no unit printed: review). It has no command of its own.
-"""
+"""Second reader for schedule tables, used by evidence_tables.py for rows the first reader holds back for their layout."""
 from __future__ import annotations
 
 import argparse
@@ -53,8 +45,7 @@ def grid(tr: str) -> list:
 
 
 def head_row(tr: str, key: str = ""):
-    """The cells of a header row, or None. A header row names a value or a cost column, holds no figure in a cell of its own (a year or a unit is not
-    one) and does not name the company."""
+    """The cells of a header row, or None."""
     if not re.search(r"value|cost", tr, re.I):
         return None
     g = grid(tr)
@@ -67,11 +58,7 @@ def head_row(tr: str, key: str = ""):
 
 
 def header_of(rows: list, key: str = "") -> list:
-    """The printed header nearest above the rows' end, as (first col, last col, label) cells, or nothing: one <table> can print several tables, each with
-    its own header. Label rows printed just above or below it ('Shares' and '(000)' under 'Value', 'of net' / 'assets' under 'Percent'), back to the
-    header before, join the label they sit under. A label naming a column of its own ('Shares') joins only a label whose span holds it and that names no
-    other kind, else stands alone; a fragment of no kind that touches several labels and sits inside none is left out; a unit alone joins only a cost,
-    value or commitment label."""
+    """The printed header nearest above the rows' end, as (first col, last col, label) cells, or nothing: one <table> can print several tables, each with its own header."""
     idx = [i for i, tr in enumerate(rows) if head_row(tr, key)]
     if not idx:
         return []
@@ -199,10 +186,7 @@ def ends_of(t: str) -> list:
 
 
 def schedule_dates(t: str, filed: str = "") -> list:
-    """(position, date, end) of every dated schedule heading: '[Consolidated] Schedule/Portfolio/Statement of Investments <date>', 'Investments <date>',
-    'Quarterly Holdings Report for <fund> <date>', a caption cell 'As of <date>'. A multi-fund filing gives one per fund. A heading must open its element;
-    one dated after the filing, followed by a second date (columns of a comparison), by prose, or led by a footnote marker is not a schedule date.
-    A heading dates rows up to the next statement or notes heading (assets and liabilities, operations, highlights, notes), so notes tables after the last schedule are not given its date."""
+    """(position, date, end) of every dated schedule heading"""
     out = []
     for m in HEAD_RAW.finditer(t):
         if m[0][0] != ">" and not AT_START.search(t[max(0, m.start() - 80):m.start()]):
@@ -258,8 +242,7 @@ NOTES_TXT = re.compile(r"^notes\s+to\s+(?:(?:the|unaudited|condensed|consolidate
 
 
 def notes_dates(t: str, filed: str = "") -> list:
-    """(position, date, end) of every dated notes heading ('Notes to Financial Statements December 31, 2025', printed on each notes page): a table in
-    the notes (restricted securities, fair value levels) is dated by its own page heading, never by the schedule before it. Ends at the next heading."""
+    """(position, date, end) of every dated notes heading ('Notes to Financial Statements December 31, 2025', printed on each notes page): a table in the notes"""
     import datetime as dt
     ms = [m for m in END_RAW.finditer(t) if m[0][0].isupper() and AT_START.search(t[max(0, m.start() - 80):m.start()])]
     out = []
@@ -298,8 +281,7 @@ PAGE_MARK = re.compile(r"(?:\s*(?:[-–—|]\s*)?(?:page\s+)?(?:[A-Z]-\s?)?\d{1,
 
 
 def fund_name(s: str) -> str:
-    """The fund named at the end of a text: a page header or the line above a schedule heading ('American Funds Insurance Series 49 Global Small
-    Capitalization Fund', 'SMALLCAP World Fund — Page 104', 'Megacorn Fund LP'). A trust or series printed before the page number joins the name."""
+    """The fund named at the end of a text: a page header or the line above a schedule heading"""
     s = PAGE_MARK.sub("", re.sub(r"\s+", " ", re.sub(r"\btable\s+of\s+contents\b", " ", s, flags=re.I)).strip())
     m = FUND_AT_END.search(s)
     if not m:
@@ -309,8 +291,7 @@ def fund_name(s: str) -> str:
 
 
 def fund_of(t: str, pos: int, lo: int = 0) -> str:
-    """The fund a schedule heading names: between the heading and its date ('Schedule of Investments <fund> <date>'), else on the line above it,
-    else the nearest element above it that is a fund name alone (the cover of the fund's report), back to lo (the end of the statements before)."""
+    """The fund a schedule heading names: between the heading and its date"""
     h = HEAD_TXT.match(text(t[pos + (t[pos] == ">"):pos + 3000])[:320])
     if h and h.groupdict().get("fund"):
         return h["fund"].strip(" ,-–—")
@@ -340,8 +321,7 @@ def fund_continued(t: str, a: int) -> str:
 
 
 def heads_of(ctx: dict) -> list:
-    """The schedule and dated notes headings of a filing, the schedules' funds and its period of report, read once per filing. A period on or after the filing date
-    (the cover date of a prospectus or an N-2) is not the date of any schedule, so it never dates a row."""
+    """The schedule and dated notes headings of a filing, the schedules' funds and its period of report, read once per filing."""
     if "heads" not in ctx:
         t, filed = ctx["t"], ctx["filed"]
         ctx["heads"], ctx["notes"], ctx["period"] = schedule_dates(t, filed), notes_dates(t, filed), period_of(t)
@@ -354,8 +334,7 @@ def heads_of(ctx: dict) -> list:
 
 
 def schedule_of(ctx: dict, pos: int):
-    """(start, date, fund) of the schedule a position sits in: its heading, walked back over the repeated headings of the same schedule
-    (a heading printed again on each page, same date and fund); None when no dated heading is above it."""
+    """(start, date, fund) of the schedule a position sits in: its heading, walked back over the repeated headings of the same schedule"""
     heads, funds = heads_of(ctx), ctx["funds"]
     h = head_of(heads, pos)
     if not h:
@@ -367,8 +346,7 @@ def schedule_of(ctx: dict, pos: int):
 
 
 def notes_start(ctx: dict, pos: int):
-    """Start of the dated notes a position sits in (the first of the notes headings printed page after page with the same date, with no schedule
-    heading between), or None."""
+    """Start of the dated notes a position sits in (the first of the notes headings printed page after page with the same date, with no schedule heading between), or None."""
     heads = heads_of(ctx)
     notes = ctx["notes"]
     h = head_of(notes, pos)
@@ -385,8 +363,7 @@ def width(trs: list) -> int:
 
 
 def prior(t: str, a: int, lo: int, key: str, need_unit: bool = False):
-    """(header, width) of the nearest earlier table of the same schedule (after lo, its heading) that prints a column header: a schedule run over
-    several pages prints its header, and its unit, only at the start. need_unit: the nearest one whose header prints a money unit."""
+    """(header, width) of the nearest earlier table of the same schedule (after lo, its heading) that prints a column header"""
     pos = a
     for _ in range(300):
         b = t.rfind("<table", lo, pos)
@@ -431,9 +408,7 @@ def label_date(label: str) -> str:
 
 
 def place(g: list, cols: list, key: str) -> list:
-    """(cell, column) for each number of row g. By printed position when every number sits under a column of its own kind; else in order when the
-    row has as many numbers as the header has number columns (some filings print the header a column off its numbers), unless a number sits under a
-    printed label of no known kind ('Reductions (000)': the row is not of this header); else the nearest column. A percent never goes under a money or share column."""
+    """(cell, column) for each number of row g."""
     cells = [c for c in g if not re.search(key, c[2], re.I) and cell_kind(c[2]) in ("num", "pct")]
     over = lambda c, k: min(c[1], k[1]) - max(c[0], k[0])      # noqa: E731
     fits = lambda c, k: k is not None and k[2] not in (None, "date") and (cell_kind(c[2]) != "pct" or k[2] == "pct")      # noqa: E731
@@ -518,8 +493,7 @@ def from_table(t: str, m, key: str, ctx: dict):
 
 
 def signed(c: tuple, g: list) -> float:
-    """The number of cell c of row g with its sign, read as evidence_tables.py reads it: a leading minus or an opening bracket ('(44)',
-    '$(1,234)'), or a bracket that the next cell closes, is negative."""
+    """The number of cell c of row g with its sign, read as evidence_tables.py reads it: a leading minus or an opening bracket"""
     x = c[2].strip()
     i = g.index(c)
     nxt = g[i + 1][2].strip() if i + 1 < len(g) else ""
@@ -528,9 +502,7 @@ def signed(c: tuple, g: list) -> float:
 
 
 def unit_row(r: dict, units: dict, cols: list, t: str, a: int, trs: list, g: list, key: str, sch, sec=None) -> dict:
-    """Set the unit of a table row: its column label, a unit label of the same header, a unit line above the table, the header of an earlier
-    table of the same schedule with as many number columns, a '$' in the header, or in the body when the schedule (or the dated notes) prints no thousands or millions
-    anywhere above; else none printed."""
+    """Set the unit of a table row: its column label, a unit label of the same header, a unit line above the table"""
     g_cost = re.search(r"cost\s*(?:[:—–-]\s*)?\$\s*([\d,]+(?:\.\d+)?)", r["name"], re.I)
     if g_cost and r["cost"] is None:
         r["cost"] = float(g_cost[1].replace(",", ""))
@@ -567,8 +539,7 @@ def unit_row(r: dict, units: dict, cols: list, t: str, a: int, trs: list, g: lis
 
 
 def shares_named(g: list, key: str):
-    """A share count printed in words beside the company, not under a column: in the security name ('Acme Corp. (225,367 common shares)',
-    '828,980 shares of Series A Preferred Stock of Acme, Inc.') or in a cell of its own in parentheses ('(225,367 common shares)')."""
+    """A share count printed in words beside the company, not under a column: in the security name ('Acme Corp."""
     for c in g:
         if len(c[2]) <= 160 and (re.search(key, c[2], re.I) or re.fullmatch(r"\(.*\)", c[2])):
             m = SHARES_TXT.search(c[2])
@@ -685,8 +656,7 @@ def scan(job: tuple) -> dict:
 
 
 def cell_key(names: list) -> str:
-    """Names that count only when they fill a whole table cell (a schedule printing 'Outreach' for 'Outreach Corp'): as their own text node in
-    the html, or as the whole text of a cell, footnote marks allowed; the case printed. A name in prose never matches this way."""
+    """Names that count only when they fill a whole table cell (a schedule printing 'Outreach' for 'Outreach Corp')"""
     ns = sorted({n.strip() for n in names if n and n.strip()}, key=len, reverse=True)
     if not ns:
         return ""
