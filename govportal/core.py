@@ -99,6 +99,21 @@ class Company:
     terms: list                  # search terms sent to the portals
     ids: dict = field(default_factory=dict)   # cik, cik10, ein [..], uei [..], lei [..]
     others: list = field(default_factory=list)   # longer names company-finder judged other organisations (main pipeline)
+    countries: list = field(default_factory=list)   # the company's country codes, when known (runner.run)
+    card_names: list = field(default_factory=list)  # its own and its group entities' names in the company card
+    card: dict = field(default_factory=dict)        # location.read_card's answer (for the model review)
+
+    def own_entity(self, name: str) -> bool:
+        """The name is one of the company's or its group entities' registered names in the company card (legal forms
+        ignored). Only the card's names that carry a legal form count: "Horizon3 A/S" is not the alias "Horizon3"."""
+        base = norm(LEGAL_FORM.sub("", name or ""))
+        return bool(base) and any(base == norm(LEGAL_FORM.sub("", n)) for n in self.card_names if LEGAL_FORM.search(n))
+
+    def short_names(self) -> list:
+        """Search terms that are only the beginning of the company's name ("Horizon3" of "Horizon3 AI"): other
+        organisations can carry them too."""
+        full = norm(self.name)
+        return [t for t in self.terms if norm(t) and norm(t) != full and full.startswith(norm(t))]
 
     def matches(self, text: str) -> bool:
         return bool(text) and bool(self.regex.search(text))
@@ -111,6 +126,17 @@ class Company:
         return out
 
 
+def terms_of(names: list, max_names: int | None = None) -> list:
+    """The search terms: the first max_names different names, each with its other spellings. "Horizon3 AI" and
+    "Horizon 3 AI" are one name, but both are searched: a portal that matches whole words (USPTO trademark owners,
+    TTABVUE parties) finds only the spelling it holds. "Kalshi Inc" and "Kalshi, Inc." are the same words: once."""
+    groups = {}                                         # letters and digits only -> {words: the name as given}
+    for t in names:
+        if norm(t):
+            groups.setdefault(norm(t), {}).setdefault(tuple(re.findall(r"[a-z0-9]+", t.lower())), t)
+    return [t for g in list(groups.values())[:max_names] for t in g.values()]
+
+
 def load_company(co: str, terms: list | None = None, max_terms: int = 2) -> Company:
     p = px.config_path(co)
     if not p.exists():
@@ -120,12 +146,7 @@ def load_company(co: str, terms: list | None = None, max_terms: int = 2) -> Comp
     name = cfg.get("name") or co
     rx = c.get("name_regex") or re.escape(name)
     cands = terms or [name, *(c.get("aliases") or [])]
-    seen, out = set(), []
-    for t in cands:
-        k = re.sub(r"[^a-z0-9]", "", t.lower())
-        if t and k not in seen:
-            seen.add(k)
-            out.append(t)
+    out = terms_of(cands, None if terms else max_terms)
     cik = str(c.get("cik") or "").strip().lstrip("0")          # a number in the JSON is fine too
     ids = {"cik": [cik] if cik else [], "cik10": [cik.zfill(10)] if cik else [], "ein": [], "uei": [], "lei": []}
     for k in ("ein", "uei", "lei"):                     # given in the config (no SEC call: the main pipeline makes those)
@@ -134,7 +155,7 @@ def load_company(co: str, terms: list | None = None, max_terms: int = 2) -> Comp
             x = re.sub(r"[^0-9A-Za-z]", "", str(x)) if k == "ein" else str(x).strip()
             if x and x not in ids[k]:
                 ids[k].append(x)
-    return Company(co, name, re.compile(rx, re.I), out[:max_terms] if not terms else out, ids,
+    return Company(co, name, re.compile(rx, re.I), out, ids,
                    other_orgs(co, {name, c.get("legal_name") or "", cfg.get("legal_name") or "", *(c.get("aliases") or [])}))
 
 
@@ -150,6 +171,47 @@ def other_orgs(co: str, own: set) -> list:
     except Exception:                                   # noqa: BLE001
         return []
     return sorted(names, key=len, reverse=True)
+
+
+# words that end a registered organisation name
+LEGAL_FORM = re.compile(r"[\s,]+(?:l\.?l\.?c|l\.?l\.?p|l\.?p|p\.?l\.?c|inc|incorporated|corp|corporation|ltd|limited|"
+                        r"b\.?v|n\.?v|a/s|a\.?g|s\.?a|s\.?a\.?r\.?l|gmbh|pty|kft|k\.?l|oy|a\.?b)\.?\)?$", re.I)
+
+
+def other_name(text: str, company: "Company") -> str:
+    """The longer word the name is only the beginning of, when every mention in the text is one: a name that ends in a
+    digit followed by more letters or digits (HORIZON3D, horizon365ems.com for Horizon3 AI). "" otherwise. Names that
+    end in a letter are left alone (KalshiEX is Kalshi's)."""
+    full, found = norm(company.name), ""
+    for m in company.regex.finditer(text):
+        nxt = text[m.end(): m.end() + 1]
+        if not (m.group(0)[-1:].isdigit() and nxt.isalnum()) or (full and norm(text[m.start():]).startswith(full)):
+            return ""
+        found = found or m.group(0) + re.match(r"\w+", text[m.end():]).group(0)
+    return found
+
+
+def other_org(name: str, company: "Company", registered: bool = False, country: str = "") -> str:
+    """Why an organisation's name is another organisation's: it shares only the short form of the company's name and
+    goes on with other words ("Horizon3 Investment Management LLP" for Horizon3 AI). "" when it can be the company.
+    registered: the text is an organisation name for certain (a register's name field); else it must read like one:
+    start with the short name and end with a legal form. country: where that organisation is registered."""
+    name = re.sub(r"\s+", " ", name or "").strip()
+    if company.own_entity(name):                        # the card says it is the company's (HORIZON3 AI UK LTD)
+        return ""
+    short = company.short_names()
+    if not short or not name or len(name) > 120 or norm(company.name) in norm(name) or not company.matches(name):
+        return ""
+    base = LEGAL_FORM.sub("", name)
+    if not registered and (base == name or not any(norm(name).startswith(norm(s)) for s in short)):
+        return ""
+    if norm(company.regex.sub(" ", base)):
+        return f'other organisation: "{name}" shares only the short name with {company.name}'
+    if registered and company.card_names:              # the card lists the company's entities: this is not one
+        return f'other organisation: "{name}" is not one of the entities of {company.name} in its company card'
+    if country and company.countries and country.upper()[:2] not in company.countries:
+        return f'other organisation: "{name}" is registered in {country}, not a country of {company.name}'
+    return ""
 
 
 def _row_reason(text: str, company: "Company") -> tuple:
@@ -177,7 +239,15 @@ def set_aside(text: str, company: "Company") -> str:
     """Why a text is not the company, by the main pipeline's rules (finder_verdicts): the name printed only with a
     trademark mark (another company's brand), the name only as letters inside an ordinary word, or every mention of it
     inside a name company-finder judged to be another organisation. "" when the text names the company."""
-    if not text or fv is None:
+    if not text:
+        return ""
+    longer = other_name(text, company)
+    if longer:
+        return f'look-alike name: "{longer}" is another word, not {company.name}'
+    org = other_org(text, company)
+    if org:
+        return org
+    if fv is None:
         return ""
     try:                                                # isolation: the main pipeline's rule failing on one text
         k, q = _row_reason(text, company)               # never stops govportal
@@ -191,7 +261,7 @@ def set_aside(text: str, company: "Company") -> str:
     hits = [m.span() for m in company.regex.finditer(text)]
     if spans and hits and all(any(a <= x and y <= b for a, b in spans) for x, y in hits):
         inside = next(n for n in company.others if re.search(re.escape(n), text, re.I))
-        return f'look-alike name: company-finder judged "{inside}" to be another organisation'
+        return f'look-alike name: "{inside}" is another organisation (company card or company-finder)'
     return ""
 
 
@@ -203,6 +273,10 @@ def set_aside_record(rec: dict, company: "Company") -> str:
         return ""
     raw = rec.get("raw")
     texts = [t for t in walk_strings(raw, 400) if company.matches(t)] if raw is not None else []
+    if rec.get("org_name") and not any(norm(company.name) in norm(t) for t in texts):      # a register's own record
+        why = other_org(rec["org_name"], company, True, rec.get("org_country") or "")
+        if why:
+            return why
     if not texts:
         texts = [t for t in (rec.get("title"), rec.get("matched")) if t and company.matches(t)][:1]
     reasons = [set_aside(t, company) for t in texts]
@@ -260,6 +334,55 @@ def starts_with_name(text: str, company: Company) -> bool:
     (YIELDMAX DATABRICKS OPTION INCOME ETF, a fund or SPV named after the company)."""
     t = norm(text)
     return bool(t) and company.matches(text) and any(t.startswith(norm(n)) for n in {company.name, *company.terms} if norm(n))
+
+
+def apply_card(company: Company, card: dict, add_terms: bool = True) -> str:
+    """What the company card adds to the company (location.read_card): its identifiers; the other spellings of names
+    already searched ("Horizon 3 AI" of the legal name "Horizon 3 AI, Inc." when "Horizon3 AI" is searched: the
+    search-term limit counts names, so no new name is added); the names it says are not the company, as look-alikes
+    (only those that contain the company's name, "Horizon 3 Healthcare"); its own and group entities' names, never set
+    aside as other organisations. Returns one line for the log, "" when the card adds nothing."""
+    names, anti, ids = card.get("names") or [], card.get("anti") or [], card.get("ids") or {}
+    company.card = card
+    if not (names or anti or any(ids.values())):
+        return ""
+    added = {}
+    for k, vals in ids.items():
+        for v in vals:
+            if k == "cik":
+                for kk, vv in (("cik", v.lstrip("0")), ("cik10", v.zfill(10))):
+                    if vv not in company.ids.setdefault(kk, []):
+                        company.ids[kk].append(vv)
+                        added[k] = added.get(k, 0) + (kk == "cik")
+            elif v not in company.ids.setdefault(k, []):
+                company.ids[k].append(v)
+                added[k] = added.get(k, 0) + 1
+    spell = []
+    if add_terms:
+        searched = {norm(t) for t in company.terms}
+        for n in names:
+            for cand in (n, LEGAL_FORM.sub("", n).strip(" ,.")):
+                if norm(cand) in searched and company.matches(cand):
+                    spell.append(cand)
+        before = list(company.terms)
+        company.terms = terms_of([*company.terms, *spell])
+        spell = [t for t in company.terms if t not in before]
+    company.card_names = list(dict.fromkeys([*company.card_names, *names]))
+    looks = [a for a in anti if company.matches(a) and a not in company.others]
+    company.others = [*company.others, *looks]
+    return (f"company card: {len(names)} names of the company and its group entities"
+            + (f"; also searched: {', '.join(spell)}" if spell else "")
+            + (f"; not the company: {', '.join(looks)}" if looks else "")
+            + (f"; identifiers added: {', '.join(f'{k} {n}' for k, n in added.items())}" if added else ""))
+
+
+def own_full_name(text: str, company: Company) -> bool:
+    """The text starts with a name only the company carries, not just its short form ("Horizon3 A/S" for Horizon3 AI):
+    what an identifier (LEI, UEI, EIN) is taken from."""
+    short = {norm(s) for s in company.short_names()}
+    t = norm(text)
+    return starts_with_name(text, company) and any(t.startswith(norm(n)) for n in (company.name, *company.terms)
+                                                   if norm(n) and norm(n) not in short)
 
 
 def judge(rec, company: Company, trust_api: bool = False) -> tuple[str, str]:
@@ -507,7 +630,7 @@ class Http:
                 self.next[host] = time.time() + gap
             if timed_out:
                 break
-            if r.status in (429, 500, 502, 503, 504) or r.status == 0:
+            if r.status in (428, 429, 500, 502, 503, 504) or r.status == 0:   # 428: Socrata under load
                 if i < self.retries:
                     time.sleep(min(30.0, float(retry_after) if retry_after.isdigit() else 2 ** (i + 1)))
                     continue
@@ -594,6 +717,12 @@ def outcome_of_status(statuses: list) -> str:
     if statuses and all(s == 0 or s >= 500 for s in statuses):
         return "unreachable"
     return "no data"
+
+
+def failed_requests(statuses: list, expected=()) -> list:
+    """The answers that were no answer: refused (401, 403, 428, 429 ...), server errors, timeouts (0). A 404 and the
+    statuses an API uses for "no match" (expected) are answers; 999 is robots.txt, reported on its own."""
+    return [s for s in statuses if not (200 <= s < 300 or s in (404, 999) or s in expected)]
 
 
 def control_token() -> str:

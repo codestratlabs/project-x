@@ -8,6 +8,8 @@
                                   "countries", else its company card: incorporation and principal place of business)
                                   plus international bodies; files in <PX_WORK>/out/<company>/govportal/
                                   --from-pipeline: called by run_company.py; does nothing when the switch is off
+  workbook <company> --out <file.xlsx> [--name "<Company name>"]
+                                  the last run's government records alone, in the findings workbook's layout
   add <company> --workbook <findings.xlsx> [--config <company.json>]
                                   add the last run's Gov portals sheets to a findings workbook (no search)
   import-master <master.xlsx>     rebuild sites.json from the master list (sheet 'All websites')
@@ -48,7 +50,8 @@ def cmd_list(a) -> int:
 
 
 def location_of(a) -> dict | None:
-    """The company's countries: --country, else the config's "countries" (and "states"), else its company card (by CIK)."""
+    """The company's countries: --country, else its company card (by CIK: --card, PX_COMPANY_CARD or the default
+    card), else the config's "countries" (and "states") when no card holds the CIK."""
     import json
     from .core import px
     from .location import company_location
@@ -58,16 +61,22 @@ def location_of(a) -> dict | None:
         cs = [c.strip().upper() for c in a.country.split(",") if c.strip()]
         return {"countries": cs, "states": [], "source": "--country", "detail": []}
     cfg = json.loads(px.config_path(a.company).read_text(encoding="utf-8")) if px.config_path(a.company).exists() else {}
+    conf = None
     if cfg.get("countries"):
         cs = cfg["countries"]
         cs = re.split(r"[,;\s]+", cs) if isinstance(cs, str) else cs          # "US,CA" or ["US", "CA"]
-        return {"countries": [str(c).strip().upper() for c in cs if str(c).strip()], "states": cfg.get("states", []),
+        conf = {"countries": [str(c).strip().upper() for c in cs if str(c).strip()], "states": cfg.get("states", []),
                 "source": "company config", "detail": []}
     cik = str((cfg.get("company") or {}).get("cik") or "")
     loc = company_location(cik, a.card) if cik else {"countries": []}
     if loc["countries"]:
+        if conf and sorted(conf["countries"]) != sorted(loc["countries"]):
+            print(f"note: the config's countries ({', '.join(conf['countries'])}) differ from the card's: the card is used")
         return loc
-    return {"countries": [], "source": ""}
+    if a.card:
+        print(f"WARNING: CIK {cik or '(none in the config)'} is not in the company card {a.card}"
+              + ("; the config's countries are used" if conf else ""))
+    return conf or {"countries": [], "source": ""}
 
 
 def cmd_run(a) -> int:
@@ -92,6 +101,8 @@ def cmd_run(a) -> int:
     by = Counter(o.status for *_, o in res["results"].values())
     print(f"{res['company'].name}: {len(res['results'])} websites in {res['seconds']} s, {len(res['requests'])} requests; "
           + ", ".join(f"{k} {v}" for k, v in by.most_common()))
+    if warn := report.incomplete_warning(report.rows(res)[0]):
+        print(warn)
     print(f"-> {d}")
     handed_off(a.company, report)
     if a.workbook:
@@ -99,9 +110,19 @@ def cmd_run(a) -> int:
         if wb.exists():
             n = report.add_to_workbook(wb, a.company)
             print(f"added Gov portals sheets ({n} records) to {wb}")
+            sources_sheet(a.company, wb)
         else:
             print(f"WARNING: workbook not found: {wb}")
     return 0
+
+
+def sources_sheet(co: str, wb: Path) -> None:
+    """The workbook's Sources sheet again, now with this run's results: the pipeline's own script, in its own process
+    (run_company.py runs it after `govportal add`; this is for the times govportal adds its sheets itself)."""
+    import subprocess
+    script = Path(__file__).resolve().parents[1] / "pipeline" / "sources_sheet.py"
+    if script.exists() and subprocess.run([sys.executable, str(script), co, str(wb)]).returncode:
+        print("WARNING: could not update the Sources sheet of the workbook")
 
 
 def handed_off(co: str, report) -> None:
@@ -119,6 +140,7 @@ def handed_off(co: str, report) -> None:
     if wb.exists():
         n = report.add_to_workbook(wb, co)
         print(f"added Gov portals sheets ({n} records) to {wb} (handed off by the pipeline)")
+        sources_sheet(co, wb)
     else:
         print(f"WARNING: handed-off workbook not found: {wb}")
     f.unlink(missing_ok=True)
@@ -136,6 +158,20 @@ def cmd_add(a) -> int:
         return 1
     n = report.add_to_workbook(wb, a.company)
     print(f"added Gov portals sheets ({n} records) to {wb}")
+    import csv
+    if warn := report.incomplete_warning(list(csv.DictReader(open(d / "websites.csv", encoding="utf-8")))):
+        print(warn)
+    return 0
+
+
+def cmd_workbook(a) -> int:
+    """A workbook of the last run's government records alone, in the findings workbook's layout."""
+    from . import report
+    if not (report.out_dir(a.company) / "records.csv").exists():
+        print(f"WARNING: no Gov portals results in {report.out_dir(a.company)}")
+        return 1
+    name = a.name or report.json.loads((report.out_dir(a.company) / "summary.json").read_text()).get("company") or a.company
+    print(report.gov_workbook(a.company, name, Path(a.out).expanduser()))
     return 0
 
 
@@ -172,6 +208,11 @@ def main(argv=None) -> int:
     p.add_argument("--workbook", required=True, help="findings workbook to add the Gov portals sheets to")
     p.add_argument("--config", help="the company JSON (as for run)")
     p.set_defaults(fn=cmd_add)
+    p = sub.add_parser("workbook")
+    p.add_argument("company", help="config name (the results folder <PX_WORK>/out/<company>/govportal/)")
+    p.add_argument("--out", required=True, help="the workbook to write (.xlsx)")
+    p.add_argument("--name", help="company name for the title; default: the run's")
+    p.set_defaults(fn=cmd_workbook)
     p = sub.add_parser("import-master")
     p.add_argument("master", help="Gov_Websites_Master.xlsx")
     p.set_defaults(fn=cmd_import)

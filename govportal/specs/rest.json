@@ -313,6 +313,8 @@
     "provides": {
      "lei": "id"
     },
+    "registered_name": true,
+    "country": "attributes.entity.legalAddress.country",
     "label": "LEI records"
    }
   ]
@@ -908,7 +910,7 @@
   ],
   "requests": [
    {
-    "url": "https://api.publicrecords.copyright.gov/search_service_external/simple_search_dsl?query={term}&field_type=keyword&page_number=1&records_per_page=100",
+    "url": "https://api.publicrecords.copyright.gov/search_service_external/simple_search_dsl?query=%22{term}%22&field_type=keyword&page_number=1&records_per_page=100",
     "items": "data",
     "match": "api",
     "title": "hit.title_concatenated|hit.title",
@@ -1083,7 +1085,7 @@
     "url": "https://www.contractsfinder.service.gov.uk/api/rest/2/search_notices/json",
     "body": {
      "searchCriteria": {
-      "keyword": "{term}",
+      "keyword": "\"{term}\"",
       "types": [
        "Contract",
        "Opportunity",
@@ -1120,6 +1122,7 @@
     "id": "company_number",
     "date": "date_of_creation",
     "link": "https://find-and-update.company-information.service.gov.uk/company/{company_number}",
+    "registered_name": true,
     "label": "UK companies"
    }
   ]
@@ -1951,6 +1954,7 @@
     "id": "company_number",
     "date": "date_of_creation",
     "link": "https://find-and-update.company-information.service.gov.uk/company/{company_number}",
+    "registered_name": true,
     "label": "UK companies"
    }
   ]
@@ -2009,7 +2013,7 @@
   ],
   "requests": [
    {
-    "url": "https://www.gov.uk/api/search.json?q={term}&filter_format=cma_case&count=50&fields=title,link,public_timestamp",
+    "url": "https://www.gov.uk/api/search.json?q=%22{term}%22&filter_format=cma_case&count=50&fields=title,link,public_timestamp",
     "items": "results",
     "match": "api",
     "title": "title",
@@ -2361,9 +2365,10 @@
      ]
     },
     "items": "hits.hits",
-    "title": "_source.wordmark",
-    "id": "_id",
-    "date": "_source.filedDate",
+    "title": "source.wordmark|_source.wordmark",
+    "id": "id|_id",
+    "date": "source.filedDate|_source.filedDate",
+    "link": "https://tsdr.uspto.gov/#caseNumber={id|_id}&caseType=SERIAL_NO&searchType=statusSearch",
     "label": "trademarks by owner"
    }
   ]

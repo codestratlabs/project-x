@@ -11,29 +11,39 @@ Every connector returns an Outcome for one website (or one group of websites sha
 """
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 
 
 @dataclass
 class Outcome:
-    status: str                                   # data | no data | blocked | unreachable | needs key | needs identifier
+    status: str                                   # data | no data | incomplete | blocked | unreachable | needs key | needs identifier
     records: list = field(default_factory=list)   #   | robots.txt | no API | error | manual | skip
     note: str = ""
     statuses: list = field(default_factory=list)  # HTTP statuses of the requests made
     requests: int = 0
     first_url: str = ""
     returned: int = 0                             # records the portal returned (before the name check)
+    failed: int = 0                               # requests refused, timed out or answered with an error
+    expected: set = field(default_factory=set)    # statuses this API answers when nothing matches (not failures)
+
+    def empty(self) -> str:
+        """The status when no record is left: "no data" only when every request was answered."""
+        return "incomplete" if self.failed else "no data"
+
+
+TITLE_MAX = 600      # a page mention with the text around it fits whole
 
 
 def record(title="", rid="", date="", link="", match="", matched="", source="", url="", raw=None) -> dict:
-    return {"title": str(title or "")[:300], "id": str(rid or "")[:120], "date": str(date or "")[:40], "link": link or "",
+    return {"title": str(title or "")[:TITLE_MAX], "id": str(rid or "")[:120], "date": str(date or "")[:40], "link": link or "",
             "match": match, "matched": str(matched or "")[:400], "source": source or "", "url": url or "", "raw": raw,
             "set_aside": ""}
 
 
 def finish(out: Outcome) -> Outcome:
     import json
-    from ..core import outcome_of_status
+    from ..core import failed_requests, outcome_of_status
     seen, uniq = set(), []                       # the same record found twice (by name and by UEI) kept once
     for r in out.records:
         k = json.dumps(r["raw"], sort_keys=True, default=str) if r["raw"] else r["title"] + r["url"]
@@ -45,4 +55,11 @@ def finish(out: Outcome) -> Outcome:
         out.status = "data"
     elif out.status in ("", "no data"):
         out.status = outcome_of_status(out.statuses)
+    bad = failed_requests(out.statuses, out.expected)
+    out.failed = len(bad)
+    if bad and out.status in ("data", "no data"):        # (blocked and unreachable already say that all failed)
+        out.status = "data" if out.records else out.empty()
+        why = ", ".join(f"{f'HTTP {s}' if s else 'no answer'} x{n}" for s, n in sorted(Counter(bad).items()))
+        out.note = (out.note + "; " if out.note else "") + (f"{len(bad)} of {len(out.statuses)} requests failed ({why}): "
+                                                            "results may be incomplete")
     return out

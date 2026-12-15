@@ -112,7 +112,7 @@ def resolve(files: list, http, spec_id: str, out: Outcome) -> list:
 def run_spec(spec_id: str, ctx) -> Outcome:
     spec = SPECS[spec_id]
     http, co = ctx.http, ctx.company
-    out = Outcome("")
+    out, read = Outcome(""), 0
     for f in resolve(spec["files"], http, spec_id, out):
         url, fmt = f["url"], f["format"]
         dest = CACHE / "bulk" / spec_id / (hashlib.sha1(url.encode()).hexdigest()[:16] + "." + fmt)
@@ -126,10 +126,11 @@ def run_spec(spec_id: str, ctx) -> Outcome:
         out.requests += 1
         out.first_url = out.first_url or url
         if not path:
-            out.statuses.append(0)
+            out.statuses.append(404 if why == "HTTP 404" else 0)      # a dead link on the page, or no answer
             out.note = (out.note + "; " if out.note else "") + f"{url}: {why}"
             continue
         out.statuses.append(200)
+        read += 1
         kept = 0
         try:
             for row in rows_of(path, fmt, f.get("encoding", "utf-8")):
@@ -146,4 +147,6 @@ def run_spec(spec_id: str, ctx) -> Outcome:
             out.note = (out.note + "; " if out.note else "") + f"{Path(url).name}: {type(e).__name__}: {str(e)[:80]}"
     if out.statuses and all(s == 999 for s in out.statuses):
         out.status = "robots.txt"
+    elif 404 in out.statuses and not read:
+        out.status = "unreachable"                                    # every file is gone
     return finish(out)

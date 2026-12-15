@@ -161,7 +161,7 @@ def check(results: dict, company, settings: dict, progress=print) -> dict:
         dropped += 1
     for o in {id(o): o for o, _, _ in items}.values():   # a website left with only look-alikes has no data
         if o.records and all(x["match"] == "look-alike" for x in o.records):
-            o.status = "no data"
+            o.status = o.empty()
         n = sum(1 for x in o.records if x.get("llm") == "no")
         if n:
             o.note = (o.note + "; " if o.note else "") + f"{n} set aside by the language model"

@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import re
 from html import unescape
+from urllib.parse import urljoin
 
 from . import Outcome, finish, record
 from ..core import HERE, control_token, q
@@ -69,11 +70,30 @@ def list_urls(spec: dict, term: str = "") -> list:
     return [u.replace("{letter}", letter) for u in urls]
 
 
+def entries(spec: dict, page: str, url: str, rx) -> list:
+    """The whole entries of a list page that name the company, for a page that marks them up ("entries" in the spec:
+    "block" starts an entry, "item" a line under its heading, "id" the number of a line): the USPTO patentee index
+    prints one owner with a line for each patent. One record per number, the line under the entry's own heading."""
+    e, out = spec["entries"], []
+    for block in re.split(e["block"], page)[1:]:
+        head, *items = re.split(e["item"], block)
+        in_head = rx.search(page_text(head))
+        for part in items or [head]:
+            text = page_text(part if part is head else f"{head} {part}").strip()
+            m = in_head or rx.search(page_text(part))
+            if not m:
+                continue
+            num, link = re.search(e["id"], part), re.search(r'href="([^"]+)"', part)
+            out.append({"id": num.group(1) if num else "", "text": text, "name": m.group(0),
+                        "link": urljoin(url, link.group(1)) if link else url})
+    return out
+
+
 def run_list(spec: dict, spec_id: str, ctx) -> Outcome:
     """A page that lists every record (a WARN notice table, a vendor list): read it, keep the mentions of the name.
     No query is sent, so there is no echo to discount."""
     http, co = ctx.http, ctx.company
-    out = Outcome("")
+    out, numbers = Outcome(""), {}
     for url in list_urls(spec, co.terms[0] if co.terms else ""):
         if not http.allowed(url):
             out.statuses.append(999)
@@ -84,6 +104,21 @@ def run_list(spec: dict, spec_id: str, ctx) -> Outcome:
         out.statuses.append(r.status)
         out.first_url = out.first_url or url
         if not r.ok:
+            continue
+        if spec.get("entries"):
+            for en in entries(spec, r.text, url, co.regex):
+                out.returned += 1
+                old = numbers.get(en["id"]) if en["id"] else None
+                if old and "See--" not in old["title"]:
+                    continue
+                if old and "See--" in en["text"]:
+                    continue
+                rec = record(title=en["text"], rid=en["id"], match="list mention", matched=en["name"], link=en["link"],
+                             source=spec.get("title", spec_id), url=url, raw={"id": en["id"], "entry": en["text"]})
+                if old:                                # the same patent under its inventor, with its title: that one
+                    out.records.remove(old)
+                numbers[en["id"]] = rec
+                out.records.append(rec)
             continue
         text = page_text(r.text)
         seen = set()

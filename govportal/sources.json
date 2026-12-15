@@ -1,0 +1,405 @@
+{
+ "_note": "The 53 government sources of the team's source sheet (numbers #1-53) and the websites behind each. settings.json enabled_hosts is the same websites (a test checks it). Read by pipeline/sources_sheet.py for the Sources sheet of the findings workbook.",
+ "sources": [
+  {
+   "no": 1,
+   "name": "Texas business entities and franchise taxpayers",
+   "hosts": [
+    "data.texas.gov",
+    "sos.state.tx.us",
+    "sos.texas.gov"
+   ]
+  },
+  {
+   "no": 2,
+   "name": "Colorado Secretary of State business entities",
+   "hosts": [
+    "coloradosos.gov",
+    "data.colorado.gov",
+    "sos.state.co.us"
+   ]
+  },
+  {
+   "no": 3,
+   "name": "Oregon Secretary of State active businesses",
+   "hosts": [
+    "data.oregon.gov",
+    "sos.oregon.gov"
+   ]
+  },
+  {
+   "no": 4,
+   "name": "GLEIF legal entity identifiers (LEI)",
+   "hosts": [
+    "api.gleif.org",
+    "gleif.org",
+    "search.gleif.org"
+   ]
+  },
+  {
+   "no": 5,
+   "name": "New York Department of State business entities",
+   "hosts": [
+    "dos.ny.gov"
+   ]
+  },
+  {
+   "no": 6,
+   "name": "Pennsylvania Department of State businesses",
+   "hosts": [
+    "data.pa.gov",
+    "file.dos.pa.gov"
+   ]
+  },
+  {
+   "no": 7,
+   "name": "Connecticut business registry",
+   "hosts": [
+    "data.ct.gov",
+    "service.ct.gov"
+   ]
+  },
+  {
+   "no": 8,
+   "name": "UK Companies House",
+   "hosts": [
+    "download.companieshouse.gov.uk",
+    "find-and-update.company-information.service.gov.uk"
+   ]
+  },
+  {
+   "no": 9,
+   "name": "Virginia State Corporation Commission",
+   "hosts": [
+    "cis.scc.virginia.gov"
+   ]
+  },
+  {
+   "no": 10,
+   "name": "Arkansas Secretary of State corporations",
+   "hosts": [
+    "ark.org"
+   ]
+  },
+  {
+   "no": 11,
+   "name": "Hawaii business registration",
+   "hosts": [
+    "hbe.dcca.hawaii.gov"
+   ]
+  },
+  {
+   "no": 12,
+   "name": "Idaho Secretary of State business entities",
+   "hosts": [
+    "sosbiz.idaho.gov"
+   ]
+  },
+  {
+   "no": 13,
+   "name": "Kentucky Secretary of State business search",
+   "hosts": [
+    "sos.ky.gov",
+    "sosbes.sos.ky.gov"
+   ]
+  },
+  {
+   "no": 14,
+   "name": "Rhode Island corporations database",
+   "hosts": [
+    "business.sos.ri.gov",
+    "sos.ri.gov"
+   ]
+  },
+  {
+   "no": 15,
+   "name": "New Jersey business name search",
+   "hosts": [
+    "njportal.com"
+   ]
+  },
+  {
+   "no": 16,
+   "name": "Washington State open data (contracts, vendors)",
+   "hosts": [
+    "data.wa.gov"
+   ]
+  },
+  {
+   "no": 17,
+   "name": "Hawaii Campaign Spending Commission",
+   "hosts": [
+    "hicscdata.hawaii.gov"
+   ]
+  },
+  {
+   "no": 18,
+   "name": "Illinois state open data (lobbying and others)",
+   "hosts": [
+    "illinois-edp.data.socrata.com"
+   ]
+  },
+  {
+   "no": 19,
+   "name": "Chicago open data (licences, lobbyists, contracts)",
+   "hosts": [
+    "data.cityofchicago.org"
+   ]
+  },
+  {
+   "no": 20,
+   "name": "Federal Election Commission (OpenFEC)",
+   "hosts": [
+    "api.open.fec.gov",
+    "fec.gov"
+   ]
+  },
+  {
+   "no": 21,
+   "name": "New York City open data",
+   "hosts": [
+    "data.cityofnewyork.us",
+    "nyc.gov"
+   ]
+  },
+  {
+   "no": 22,
+   "name": "Oakland open data",
+   "hosts": [
+    "data.oaklandca.gov"
+   ]
+  },
+  {
+   "no": 23,
+   "name": "Austin open data",
+   "hosts": [
+    "data.austintexas.gov",
+    "datahub.austintexas.gov"
+   ]
+  },
+  {
+   "no": 24,
+   "name": "FPDS federal contract actions",
+   "hosts": [
+    "fpds.gov"
+   ]
+  },
+  {
+   "no": 25,
+   "name": "Atlanta Open Checkbook",
+   "hosts": [
+    "atlanta.data.socrata.com"
+   ]
+  },
+  {
+   "no": 26,
+   "name": "New York State open data",
+   "hosts": [
+    "data.ny.gov"
+   ]
+  },
+  {
+   "no": 27,
+   "name": "Delaware open data",
+   "hosts": [
+    "data.delaware.gov"
+   ]
+  },
+  {
+   "no": 28,
+   "name": "Massachusetts CTHRU spending",
+   "hosts": [
+    "cthru.data.socrata.com",
+    "cthruspending.mass.gov"
+   ]
+  },
+  {
+   "no": 29,
+   "name": "SBA small business certifications",
+   "hosts": [
+    "certify.sba.gov",
+    "search.certifications.sba.gov"
+   ]
+  },
+  {
+   "no": 30,
+   "name": "FedRAMP Marketplace",
+   "hosts": [
+    "fedramp.gov",
+    "marketplace.fedramp.gov"
+   ]
+  },
+  {
+   "no": 31,
+   "name": "UK Contracts Finder",
+   "hosts": [
+    "contractsfinder.service.gov.uk",
+    "data.gov.uk"
+   ]
+  },
+  {
+   "no": 32,
+   "name": "World Bank procurement",
+   "hosts": [
+    "projects.worldbank.org"
+   ]
+  },
+  {
+   "no": 33,
+   "name": "Federal Register, GovInfo and Congress",
+   "hosts": [
+    "api.govinfo.gov",
+    "congress.gov",
+    "federalregister.gov",
+    "govinfo.gov"
+   ]
+  },
+  {
+   "no": 34,
+   "name": "Ninth Circuit Court of Appeals opinions",
+   "hosts": [
+    "cdn.ca9.uscourts.gov"
+   ]
+  },
+  {
+   "no": 35,
+   "name": "Delaware courts (CourtConnect)",
+   "hosts": [
+    "courtconnect.courts.delaware.gov",
+    "courts.delaware.gov"
+   ]
+  },
+  {
+   "no": 36,
+   "name": "Sixth Circuit Court of Appeals opinions",
+   "hosts": [
+    "opn.ca6.uscourts.gov"
+   ]
+  },
+  {
+   "no": 37,
+   "name": "Maryland Lottery and Gaming",
+   "hosts": [
+    "mdgaming.com"
+   ]
+  },
+  {
+   "no": 38,
+   "name": "CFTC press releases and orders",
+   "hosts": [
+    "cftc.gov"
+   ]
+  },
+  {
+   "no": 39,
+   "name": "Illinois Gaming Board",
+   "hosts": [
+    "igb.illinois.gov"
+   ]
+  },
+  {
+   "no": 40,
+   "name": "Regulations.gov dockets and comments",
+   "hosts": [
+    "api.regulations.gov",
+    "regulations.gov"
+   ]
+  },
+  {
+   "no": 41,
+   "name": "San Diego County legislative records",
+   "hosts": [
+    "sdcounty.legistar.com"
+   ]
+  },
+  {
+   "no": 42,
+   "name": "GOV.UK",
+   "hosts": [
+    "gov.uk"
+   ]
+  },
+  {
+   "no": 43,
+   "name": "USPTO trademarks",
+   "hosts": [
+    "tmsearch.uspto.gov"
+   ]
+  },
+  {
+   "no": 44,
+   "name": "U.S. Copyright Office records",
+   "hosts": [
+    "api.publicrecords.copyright.gov",
+    "copyright.gov",
+    "publicrecords.copyright.gov"
+   ]
+  },
+  {
+   "no": 45,
+   "name": "USPTO trademark cases (TTAB)",
+   "hosts": [
+    "ttabvue.uspto.gov"
+   ]
+  },
+  {
+   "no": 46,
+   "name": "USPTO patents (Official Gazette)",
+   "hosts": [
+    "patentsgazette.uspto.gov"
+   ]
+  },
+  {
+   "no": 47,
+   "name": "San Francisco open data",
+   "hosts": [
+    "data.sfgov.org"
+   ]
+  },
+  {
+   "no": 48,
+   "name": "Seattle open data",
+   "hosts": [
+    "cos-data.seattle.gov",
+    "data.seattle.gov"
+   ]
+  },
+  {
+   "no": 49,
+   "name": "Santa Clara County open data",
+   "hosts": [
+    "data.sccgov.org"
+   ]
+  },
+  {
+   "no": 50,
+   "name": "NIST National Vulnerability Database",
+   "hosts": [
+    "nvd.nist.gov",
+    "services.nvd.nist.gov"
+   ]
+  },
+  {
+   "no": 51,
+   "name": "PubMed (National Library of Medicine)",
+   "hosts": [
+    "eutils.ncbi.nlm.nih.gov",
+    "pubmed.ncbi.nlm.nih.gov"
+   ]
+  },
+  {
+   "no": 52,
+   "name": "Naval Postgraduate School repository",
+   "hosts": [
+    "calhoun.nps.edu"
+   ]
+  },
+  {
+   "no": 53,
+   "name": "US DOT open data",
+   "hosts": [
+    "datahub.transportation.gov"
+   ]
+  }
+ ]
+}

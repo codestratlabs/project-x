@@ -14,7 +14,10 @@
                 its hits are "field match" (a fact, like an identifier), not sent to the language model
   chain         {"ids": path, "url": template with {ids}, "items": path, "skip_keys": [...]}: a second request
                 (PubMed esearch -> esummary, EPA ECHO query -> facilities)
-  provides      {"uei": "path"}: identity stage, values of matched records added to the company's identifiers
+  provides      {"uei": "path"}: identity stage, values of matched records added to the company's identifiers (only
+                from a record under the company's full name, never one that shares just its short name)
+  registered_name  true when the title is an organisation's registered name, country: where it is registered: an
+                organisation that shares only the short name is set aside (core.other_org)
   letter        "A".."Z" | "Others": the request runs only for a search term with that first letter (registers split
                 into one table per initial, e.g. Singapore ACRA)
 Spec level: auth {"type": query|header|basic|sec|url, "name", "env", "demo"}, headers, stage ("identity" runs first).
@@ -29,7 +32,7 @@ import re
 import xml.etree.ElementTree as ET
 
 from . import Outcome, finish, record
-from ..core import HERE, dig, judge, key, q, set_aside_record, starts_with_name
+from ..core import HERE, dig, judge, key, own_full_name, q, set_aside_record
 
 SPECS = json.loads((HERE / "specs" / "rest.json").read_text(encoding="utf-8"))
 PH = re.compile(r"\{(term|TERM|cik|cik10|ein|uei|lei|key|ids)\}")
@@ -165,6 +168,7 @@ def run_spec(spec_id: str, ctx) -> Outcome:
                 out.statuses.append(r.status)
                 out.first_url = out.first_url or url
                 if r.status in rq.get("empty_status", []):
+                    out.expected.add(r.status)
                     continue
                 if not r.ok:
                     continue
@@ -187,6 +191,8 @@ def run_spec(spec_id: str, ctx) -> Outcome:
                     n += 1
                 out.returned += len(items)
                 keep(rq, items, url, co, out, spec)
+    if 429 in out.statuses and keyval and keyval == (spec.get("auth") or {}).get("demo"):
+        out.note = f"shared demo key over its limit: set {spec['auth']['env']} (free sign-up)"
     if not out.requests and skipped:
         out.status, out.note = "needs identifier", f"needs the company's {', '.join(sorted(set(skipped)))}"
     return finish(out)
@@ -253,10 +259,12 @@ def keep(rq: dict, items: list, url: str, co, out: Outcome, spec: dict) -> None:
         rec = record(title=first(it, rq.get("title", "")) or txt, rid=first(it, rq.get("id", "")),
                      date=first(it, rq.get("date", "")), link=link,
                      match=how, matched=txt, source=rq.get("label") or spec.get("title", ""), url=url, raw=it)
+        if rq.get("registered_name"):                           # a register: the title is an organisation's name
+            rec["org_name"], rec["org_country"] = rec["title"], first(it, rq.get("country", ""))
         out.records.append(rec)
         for idk, path in (rq.get("provides") or {}).items():   # identifiers only from the company's own record:
             v = first(it, path)                                 # never from a look-alike (main pipeline's rules)
-            own = how == "id match" or (how == "name match" and starts_with_name(first(it, rq.get("title", "")), co)
+            own = how == "id match" or (how == "name match" and own_full_name(first(it, rq.get("title", "")), co)
                                         and not set_aside_record(rec, co))
             if v and own:
                 vals = co.ids.setdefault(idk, [])
