@@ -8,6 +8,8 @@
                                   "countries", else its company card: incorporation and principal place of business)
                                   plus international bodies; files in <PX_WORK>/out/<company>/govportal/
                                   --from-pipeline: called by run_company.py; does nothing when the switch is off
+  workbook <company> --out <file.xlsx> [--name "<Company name>"]
+                                  the last run's government records alone, in the findings workbook's layout
   add <company> --workbook <findings.xlsx> [--config <company.json>]
                                   add the last run's Gov portals sheets to a findings workbook (no search)
   import-master <master.xlsx>     rebuild sites.json from the master list (sheet 'All websites')
@@ -162,6 +164,17 @@ def cmd_add(a) -> int:
     return 0
 
 
+def cmd_workbook(a) -> int:
+    """A workbook of the last run's government records alone, in the findings workbook's layout."""
+    from . import report
+    if not (report.out_dir(a.company) / "records.csv").exists():
+        print(f"WARNING: no Gov portals results in {report.out_dir(a.company)}")
+        return 1
+    name = a.name or report.json.loads((report.out_dir(a.company) / "summary.json").read_text()).get("company") or a.company
+    print(report.gov_workbook(a.company, name, Path(a.out).expanduser()))
+    return 0
+
+
 def cmd_import(a) -> int:
     from .import_master import main as imp
     return imp(a.master)
@@ -195,6 +208,11 @@ def main(argv=None) -> int:
     p.add_argument("--workbook", required=True, help="findings workbook to add the Gov portals sheets to")
     p.add_argument("--config", help="the company JSON (as for run)")
     p.set_defaults(fn=cmd_add)
+    p = sub.add_parser("workbook")
+    p.add_argument("company", help="config name (the results folder <PX_WORK>/out/<company>/govportal/)")
+    p.add_argument("--out", required=True, help="the workbook to write (.xlsx)")
+    p.add_argument("--name", help="company name for the title; default: the run's")
+    p.set_defaults(fn=cmd_workbook)
     p = sub.add_parser("import-master")
     p.add_argument("master", help="Gov_Websites_Master.xlsx")
     p.set_defaults(fn=cmd_import)

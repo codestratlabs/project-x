@@ -259,8 +259,30 @@ GOV_SITE_SHEET = [("#", "#", 5), ("host", "Website", 30), ("status", "Status", 1
 GOV_REC_SHEET = [("#", "#", 5), ("host", "Website", 28), ("source", "Source", 30),
                  ("title", "Record (as the website shows it)", 50), ("id", "Id", 18), ("date", "Date", 11),
                  ("match", "How it was found", 14), ("matched", "Text naming the company", 50),
-                 ("llm", "Model check", 9), ("review", "Model review: the company? (yes/no, confidence, reason)", 45),
+                 ("llm", "Model check", 9), ("review_ans", "Is it the company? (model review)", 12),
+                 ("review_conf", "Confidence", 10), ("review_reason", "Model's reason", 50),
                  ("link", "Source (opens the record)", 10)]
+REVIEW = re.compile(r"^(yes|no) \((\d+)\): ?(.*)$", re.S)
+
+
+def review_parts(r: dict) -> dict:
+    """The model review's mark ("yes (90): reason") as three columns, as the main report's model columns."""
+    m = REVIEW.match(r.get("review") or "")
+    if not m:
+        return {"review_ans": "unverified" if r.get("review") == "unverified" else "", "review_conf": "", "review_reason": ""}
+    return {"review_ans": m.group(1), "review_conf": int(m.group(2)), "review_reason": m.group(3)}
+
+
+def gov_rec_rows(recs: list) -> tuple:
+    """(columns, rows) of the Gov portal records sheet: real records by website then newest first; the first check's
+    column only when it ran."""
+    real = [r for r in recs if r.get("match") != "look-alike"]
+    day = lambda x: "".join(c for c in (x.get("date") or "") if c.isdigit())[:8]   # noqa: E731
+    real.sort(key=day, reverse=True)                     # newest first within a website (stable sort below)
+    real.sort(key=lambda x: x.get("host", ""))
+    rows = [{**x, **review_parts(x), "link": x.get("link") or x.get("request_url", "")} for x in real]
+    cols = [c for c in GOV_REC_SHEET if c[0] != "llm" or any(x.get("llm") for x in real)]
+    return cols, rows
 
 
 def _main_sheet():
@@ -288,8 +310,7 @@ def add_to_workbook(workbook: Path, co: str) -> int:
     main_sheet = _main_sheet()
     if main_sheet:                       # the findings workbook's own sheet writer: same header, fonts, "#", "open" links
         main_sheet(wb, "Gov portals", GOV_SITE_SHEET, [{**x, "link": x.get("first_url", "")} for x in with_data])
-        main_sheet(wb, "Gov portal records", GOV_REC_SHEET,
-                   [{**x, "link": x.get("link") or x.get("request_url", "")} for x in real])
+        main_sheet(wb, "Gov portal records", *gov_rec_rows(recs))
     else:                                # fallback (the pipeline's writer not available): govportal's own sheets
         _sheet(wb.create_sheet("Gov portals"), SITE_COLS, with_data, W)
         _sheet(wb.create_sheet("Gov portal records"), REC_COLS, real, W)
@@ -297,3 +318,100 @@ def add_to_workbook(workbook: Path, co: str) -> int:
     wb.save(tmp)                             # the findings workbook is replaced whole: never left half written
     os.replace(tmp, workbook)
     return len(real)
+
+
+# A workbook of the government records alone (the main pipeline not run), in the findings workbook's layout: About
+# (as findings_excel.py writes it), Sources, Gov portal records, Gov portals.
+HOW_FOUND = [("id match", "An identifier of the company (EIN, UEI, LEI, CIK) is in the record: exact."),
+             ("field match", "The website's own field for the organisation (author affiliation, owner, applicant) holds the name."),
+             ("name match", "A field of the record starts with the company's name."),
+             ("mentions name", "The name appears inside a longer text of the record."),
+             ("full-text hit", "The website's own full-text search returned it; the text it sends back does not show the name (the "
+                               "model review reads these)."),
+             ("page mention", "The name is printed on the website's page (the text around it is shown)."),
+             ("list mention", "The name is an entry of a list the website publishes.")]
+
+
+def about_sheet(wb, co: str, name: str) -> None:
+    from openpyxl.styles import Alignment, Font, PatternFill
+    FONT, NAVY = "Arial", "1F3A5F"
+    d = out_dir(co)
+    summ = json.loads((d / "summary.json").read_text(encoding="utf-8")) if (d / "summary.json").exists() else {}
+    ident = json.loads((d / "identity.json").read_text(encoding="utf-8")) if (d / "identity.json").exists() else {}
+    rv = (summ.get("llm_check") or {}).get("review") or {}
+    s = wb.active
+    s.title = "About"
+    s.sheet_view.showGridLines = False
+    s["A1"] = f"{name}: government records and their sources"
+    s["A1"].font = Font(name=FONT, size=16, bold=True)
+    model = (f"One language model is used: the model review ({rv.get('model', 'model')}) reads the records the website's own full-text "
+             f"search returned, with the company card, and marks each yes or no with its confidence and reason ({rv.get('reviewed', 0)} "
+             "records); it removes nothing" if rv.get("reviewed") else "No language model is used in this workbook")
+    s["A2"] = "Every record comes from the government website's own search and fixed rules (a name or identifier check). " + model
+    s["A2"].font = Font(name=FONT, size=9)
+    terms = "; ".join(ident.get("terms") or [])
+    ids = "; ".join(f"{k.upper()} {', '.join(v)}" for k, v in (ident.get("ids") or {}).items() if v and k != "cik10")
+    s["A3"] = (f"Searched as: {terms}. Identifiers: {ids or 'none'}. Countries: {c if isinstance(c := summ.get('countries') or '', str) else ', '.join(c)} "
+               f"({summ.get('location', '') or 'config'}).")
+    s["A3"].font = Font(name=FONT, size=9)
+    s["A4"] = ("Each record sits next to the text that names the company, how it was found, the model's mark where the name is not "
+               "shown, and a link that opens it on the government website.")
+    s["A4"].font = Font(name=FONT, size=10)
+    head = ["Sheet", "Source (form / data set)", "What it gives", "How it was read", "Rows", "How it is checked against the ground truth"]
+    for i, h in enumerate(head, 1):
+        c = s.cell(6, i, h)
+        c.font = Font(name=FONT, bold=True, color="FFFFFF", size=10)
+        c.fill = PatternFill("solid", fgColor=NAVY)
+    about = [("Sources", "Every source of the project: the main pipeline's (SEC, DOL) and the government sources of the sources list",
+              "What each source returned for the company: data, no data, incomplete (requests failed), other country, not run",
+              "The run's own files, no model", "Status per source; the websites behind it and the reason when nothing was found"),
+             ("Gov portal records", "Government websites (registers, courts, trademarks, patents, contracts, regulations, research)",
+              "Every record found for the company: website, record as shown, id, date, the text naming it, how it was found",
+              "The website's API, search page, form or files, searched by the company's names; identifiers matched exactly",
+              "How it was found column; Text naming the company; the model's yes/no mark on full-text hits; the link opens the record"),
+             ("Gov portals", "The government websites that returned records, or whose requests failed",
+              "Per website: status, records, country, owner, data category, how it was searched",
+              "Searches as listed in Requests of the run; failed requests marked 'incomplete'", "Search link opens the website's own search")]
+    for j, row in enumerate(about, 7):
+        for i, v in enumerate(row[:4] + (f"=COUNTA('{row[0]}'!A:A)-1",) + row[4:], 1):
+            c = s.cell(j, i, v)
+            c.font = Font(name=FONT, size=9)
+            c.alignment = Alignment(wrap_text=True, vertical="top")
+    r0 = 7 + len(about) + 1
+    s.cell(r0, 1, "How to read the records").font = Font(name=FONT, size=11, bold=True)
+    notes = [(f"How it was found: {k}", v) for k, v in HOW_FOUND] + [
+        ("Is it the company?", "The model review's answer for records whose text does not show the name: yes or no, with its confidence "
+                               "(0-100) and reason. Every record stays in the sheet; a person decides. Empty: not reviewed (the name or "
+                               "an identifier is in the record)."),
+        ("Source link", "Opens the record on the government website, or its search when the record has no page of its own."),
+        ("Incomplete", "Requests to the website failed (timeouts); what it holds for the company may be missing.")]
+    for k, (a, b) in enumerate(notes, r0 + 1):
+        s.cell(k, 1, a).font = Font(name=FONT, size=9, bold=True)
+        s.cell(k, 2, b).font = Font(name=FONT, size=9)
+    for col, wd in zip("ABCDEF", (24, 44, 40, 34, 8, 60)):
+        s.column_dimensions[col].width = wd
+
+
+def gov_workbook(co: str, name: str, out: Path) -> Path:
+    """About + the Gov portal sheets (+ Sources, by pipeline/sources_sheet.py, when it can be loaded)."""
+    from openpyxl import Workbook
+    from openpyxl.workbook.properties import CalcProperties
+    wb = Workbook()
+    about_sheet(wb, co, name)
+    wb.calculation = CalcProperties(fullCalcOnLoad=True)
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    wb.save(out)
+    add_to_workbook(out, co)
+    try:
+        from . import mainlib
+        mainlib.load("sources_sheet").add(out, co)
+    except Exception as e:                   # noqa: BLE001  the records are there without it
+        print(f"note: no Sources sheet ({type(e).__name__}: {str(e)[:120]})")
+    import openpyxl
+    wb = openpyxl.load_workbook(out)
+    first = [n for n in ("About", "Sources", "Gov portal records", "Gov portals") if n in wb.sheetnames]
+    wb._sheets = [wb[n] for n in first] + [x for x in wb._sheets if x.title not in first]
+    wb.active = 0
+    wb.save(out)
+    return out
